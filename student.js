@@ -55,13 +55,13 @@ window.renderAssignDrawer = el => {
   el.innerHTML = `<h3>${esc(t("asTitle"))}</h3>${news}${join}${files}` + weeks.map(w => `<h4 class="lvl">${esc(w)}</h4>` + AS.list.filter(a => (a.week_label || t("asNoWeek")) === w).map(a => {
     const [cls, label] = asState(a), title = a.title || (findLesson(a.lesson_id) || {}).title || a.lesson_id;
     return `<button class="lesson asg" data-as="${a.id}"><em>${esc(a.class_name)}${a.period_label ? " · " + esc(a.period_label) : ""}<span class="st ${cls}">· ${esc(label)}</span>${a.completed ? `<span class="st done"> ✓ ${esc(t("asCompleted"))}</span>` : ""}</em>
-      <b>${esc(title)}</b><span>${a.due_at ? esc(t("asDue")) + " " + esc(fmtWhen(a.due_at)) : ""}${a.need_photo ? " · 📷" : ""}${a.total !== null ? " · " + esc(t("asScore")) + " " + a.total + "/10" : ""}</span></button>`;
+      <b>${esc(title)}</b><span>${a.due_at ? esc(t("asDue")) + " " + esc(fmtWhen(a.due_at)) : ""}${a.need_photo ? ' · <span class="ic-cam"></span>' : ""}${a.total !== null ? " · " + esc(t("asScore")) + " " + a.total + "/10" : ""}</span></button>`;
   }).join("")).join("");
   bindJoin();
 };
 // Tài liệu giáo viên chia sẻ: bấm để tải về máy (tệp nằm trên Google Drive của giáo viên).
 const fmtBytes = n => n >= 1048576 ? (n/1048576).toFixed(n >= 10485760 ? 0 : 1) + " MB" : n >= 1024 ? Math.round(n/1024) + " KB" : n + " B";
-const matLink = m => `<a class="mat" href="${attr(m.download)}" target="_blank" rel="noopener" title="${attr(t("asFileDl"))}"><b>⬇ ${esc(m.name)}</b><small>${esc(fmtBytes(m.size))}${m.class_name ? " · " + esc(m.class_name) : ""}${m.note ? " · " + esc(m.note) : ""}</small></a>`;
+const matLink = m => `<a class="mat" href="${attr(m.download)}" target="_blank" rel="noopener" title="${attr(t("asFileDl"))}"><b class="ic-dl">${esc(m.name)}</b><small>${esc(fmtBytes(m.size))}${m.class_name ? " · " + esc(m.class_name) : ""}${m.note ? " · " + esc(m.note) : ""}</small></a>`;
 // Tài liệu chung của admin: hiện cho mọi người (kể cả chưa đăng nhập) ở bảng Tệp (không còn ở ngăn Bài mẫu).
 const PUB = { list: [] };
 window.publicFilesHtml = () => PUB.list.length ? `<details class="pubfiles" open><summary>${esc(t("pubFiles"))} (${PUB.list.length})</summary><div class="mats" title="${attr(t("pubFilesT"))}">${PUB.list.map(matLink).join("")}</div></details>` : "";
@@ -100,7 +100,7 @@ function renderAsBar(){
   if (!a){ el.hidden = true; el.innerHTML = ""; return; }
   const [cls, label] = asState({ status: a.status, due_at: a.due, submitted_at: a.submitted_at });
   const photos = a.photosOn || a.photos.length ? `<div class="photos">${a.photos.map(p => `<span class="ph"><a href="${attr(photoUrl(p.id))}" target="_blank" rel="noopener"><img src="${attr(photoUrl(p.id))}" alt="${attr(p.name)}" loading="lazy"></a>${a.returned ? "" : `<button class="del" data-del="${p.id}" title="${attr(t("asPhotoDel"))}" aria-label="${attr(t("asPhotoDel"))}">×</button>`}</span>`).join("")}`
-      + (a.photosOn && !a.returned && a.photos.length < 10 ? `<label class="addph${AS.uploading ? " busy" : ""}">📷 ${esc(AS.uploading ? t("asPhotoUploading") : t("asPhotoAdd"))}<input type="file" id="asPhotoIn" accept="image/*" multiple hidden></label>` : "")
+      + (a.photosOn && !a.returned && a.photos.length < 10 ? `<label class="addph ic-cam${AS.uploading ? " busy" : ""}">${esc(AS.uploading ? t("asPhotoUploading") : t("asPhotoAdd"))}<input type="file" id="asPhotoIn" accept="image/*" multiple hidden></label>` : "")
       + (a.needPhoto && !a.photos.length ? `<small class="muted">${esc(t(a.photosOn ? "asPhotoNeed" : "asPhotoOff"))}</small>` : "") + `</div>`
     : (a.needPhoto ? `<div class="photos"><small class="muted">${esc(t("asPhotoOff"))}</small></div>` : "");
   el.innerHTML = `<span class="bar-lbl">${esc(t("asLabel"))}</span><b>${esc(a.title)}</b><span class="muted">${esc(a.cls)}${a.due ? " · " + esc(t("asDue")) + " " + esc(fmtWhen(a.due)) : ""}</span>`

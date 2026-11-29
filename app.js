@@ -2162,7 +2162,9 @@ function pixelColorName([r, g, b]){
 function findLesson(id){ return LESSONS.find(x => x.id === id) || HIDDEN_LESSONS.find(x => x.id === id) || null; }
 function openLesson(id, cells){
   const L0 = findLesson(id); if (!L0) return false;
-  const L = lessonIn(L0, LANG); setMap(L.map); loadCells(cells || L.cells, L.file); CUR_LESSON = L0; renderCrit(); save(); return true;
+  const L = lessonIn(L0, LANG); setMap(L.map); loadCells(cells || L.cells, L.file); CUR_LESSON = L0; renderCrit(); save();
+  if (cellsEl.animate) cellsEl.animate([{ opacity: .25 }, { opacity: 1 }], { duration: 180, easing: "cubic-bezier(.23, 1, .32, 1)" });   // đổi bài: nối hai nội dung
+  return true;
 }
 function applyRemote(c){
   if (!c || typeof c !== "object") return;

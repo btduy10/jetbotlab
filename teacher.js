@@ -154,7 +154,7 @@ function renderProgress(){
     const late = s.submitted_at && a.due_at && new Date(s.submitted_at) > new Date(a.due_at);
     const icon = s.completed ? "★" : s.status === "submitted" ? "✓" : "◐", cls = s.completed ? "done" : s.status === "submitted" ? "sub" : "wip";
     const tip = `${s.status === "submitted" ? "Đã nộp" + (late ? " (muộn)" : "") : "Đang làm"} · ${s.runs_count} lần chạy · ${Math.round(s.active_seconds/60)} phút${s.photos ? ` · ${s.photos} ảnh` : ""}${s.best ? ` · tốt nhất ${(s.best.reachT ?? s.best.time).toFixed(1)} s` : ""}${s.robot_verified ? " · đã kiểm chứng robot thật" : ""}${s.total !== null ? (s.returned_at ? " · đã trả bài" : " · chưa trả bài") : ""}`;
-    return `<td class="pc ${cls}${late ? " late" : ""}" title="${esc(tip)}"><a href="/?review=${s.id}" target="_blank" rel="noopener"><span class="ic">${icon}</span>${s.total !== null ? `<b class="${s.returned_at ? "ret" : "draft"}">${s.total}</b>` : ""}<small>${s.runs_count}× · ${Math.round(s.active_seconds/60)}′${s.photos ? ` · 📷${s.photos}` : ""}${s.robot_verified ? " · robot thật ✓" : ""}</small></a></td>`;
+    return `<td class="pc ${cls}${late ? " late" : ""}" title="${esc(tip)}"><a href="/?review=${s.id}" target="_blank" rel="noopener"><span class="ic">${icon}</span>${s.total !== null ? `<b class="${s.returned_at ? "ret" : "draft"}">${s.total}</b>` : ""}<small>${s.runs_count}× · ${Math.round(s.active_seconds/60)}′${s.photos ? ` · ảnh ${s.photos}` : ""}${s.robot_verified ? " · robot thật ✓" : ""}</small></a></td>`;
   };
   const head = `<tr><th>Nhóm</th><th>Học sinh</th>${as.map(a => `<th title="${esc(lessonTitle(a.lesson_id))}">${esc(a.title || lessonTitle(a.lesson_id))}<small>${esc([a.period_label, a.due_at ? "hạn " + fmtDate(a.due_at) : ""].filter(Boolean).join(" · "))}</small></th>`).join("")}<th>Gợi ý</th></tr>`;
   const rows = d.members.map(m => { const f = studentFlags(m, as, map, med);
@@ -162,7 +162,7 @@ function renderProgress(){
       <td class="flags">${f.help.length ? `<span class="flag help" title="${esc(f.help.join(", "))}">Cần hỗ trợ</span>` : ""}${f.up ? '<span class="flag up">Có thể nâng cấp độ</span>' : ""}</td></tr>`; }).join("");
   const foot = `<tr class="sum"><td></td><td>Tổng</td>${as.map(a => { const ss = d.subs.filter(s => s.assignment_id === a.id); return `<td>${ss.filter(s => s.status === "submitted").length}/${d.members.length} nộp · ${ss.filter(s => s.completed).length} ★</td>`; }).join("")}<td></td></tr>`;
   el.innerHTML = `<div class="tblwrap"><table class="tbl prog"><thead>${head}</thead><tbody>${rows}${foot}</tbody></table></div>
-    <p class="a-hint">— chưa mở · ◐ đang làm · ✓ đã nộp · ★ đạt tiêu chí · số là điểm /10 (<b class="draft">nghiêng</b> = chưa trả bài, học sinh chưa thấy) · “3× · 12′ · 📷2” = 3 lần chạy, 12 phút, 2 ảnh. Bấm vào ô để xem code, ảnh, chạy lại và chấm.</p>`;
+    <p class="a-hint">— chưa mở · ◐ đang làm · ✓ đã nộp · ★ đạt tiêu chí · số là điểm /10 (<b class="draft">nghiêng</b> = chưa trả bài, học sinh chưa thấy) · “3× · 12′ · ảnh 2” = 3 lần chạy, 12 phút, 2 ảnh. Bấm vào ô để xem code, ảnh, chạy lại và chấm.</p>`;
 }
 $("#pgWeek").addEventListener("change", e => { PG.week = e.target.value; renderProgress(); });
 $("#pgRefresh").onclick = () => loadProgress();
@@ -193,7 +193,7 @@ async function loadAssignments(){
     if (!list.length){ el.innerHTML = '<div class="empty">Chưa giao bài nào.</div>'; return; }
     const weeks = [...new Set(list.map(a => a.week_label || "Không ghi tuần"))];
     el.innerHTML = weeks.map(w => `<h3 class="wk">${esc(w)}</h3>` + list.filter(a => (a.week_label || "Không ghi tuần") === w).map(a => `<div class="row" data-id="${a.id}"><div></div>
-      <div><b>${esc(a.title || lessonTitle(a.lesson_id))}</b><div class="a-meta">${a.period_label ? esc(a.period_label) + " · " : ""}${esc(lessonTitle(a.lesson_id))}${a.open_at ? " · mở " + fmtDate(a.open_at) : ""}${a.due_at ? " · hạn " + fmtDate(a.due_at) : ""} · ${a.submitted} đã nộp · ${a.completed} hoàn thành · ${a.graded} đã chấm${a.graded ? ` (${a.returned} đã trả)` : ""}${a.need_photo ? " · 📷 cần nộp ảnh" : ""}</div>${a.instructions ? `<div class="a-meta instr">${esc(a.instructions)}</div>` : ""}</div>
+      <div><b>${esc(a.title || lessonTitle(a.lesson_id))}</b><div class="a-meta">${a.period_label ? esc(a.period_label) + " · " : ""}${esc(lessonTitle(a.lesson_id))}${a.open_at ? " · mở " + fmtDate(a.open_at) : ""}${a.due_at ? " · hạn " + fmtDate(a.due_at) : ""} · ${a.submitted} đã nộp · ${a.completed} hoàn thành · ${a.graded} đã chấm${a.graded ? ` (${a.returned} đã trả)` : ""}${a.need_photo ? " · cần nộp ảnh" : ""}</div>${a.instructions ? `<div class="a-meta instr">${esc(a.instructions)}</div>` : ""}</div>
       <div class="acts">${a.graded > a.returned ? `<button data-a="return" class="primary">Trả bài (${a.graded - a.returned})</button>` : ""}<button data-a="link">Chép link</button><button data-a="grades" title="Chép bảng Họ tên · Email · Điểm · Nhận xét để dán vào Google Sheets">Chép điểm</button><button data-a="del" class="danger">Xoá</button></div></div>`).join("")).join("");
   } catch (e){ el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
@@ -266,7 +266,7 @@ async function loadMaterials(){
     $("#mtGroups").innerHTML = [...new Set(ms.materials.map(m => m.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi")).map(g => `<option value="${esc(g)}">`).join("");
     const sorted = [...ms.materials].sort((a, b) => (a.group || "").localeCompare(b.group || "", "vi"));
     el.innerHTML = sorted.length ? `<table class="tbl"><thead><tr><th>Tệp</th><th>Dung lượng</th><th>Nhóm</th><th>Gắn với bài</th><th>Ghi chú</th><th>Ngày</th><th></th></tr></thead><tbody>`
-      + sorted.map(m => `<tr data-id="${m.id}"><td><a href="${esc(m.download)}" target="_blank" rel="noopener">⬇ ${esc(m.name)}</a>${m.link ? ` · <a href="${esc(m.link)}" target="_blank" rel="noopener">Drive ↗</a>` : ""}</td>
+      + sorted.map(m => `<tr data-id="${m.id}"><td><a href="${esc(m.download)}" target="_blank" rel="noopener" class="ic-dl">${esc(m.name)}</a>${m.link ? ` · <a href="${esc(m.link)}" target="_blank" rel="noopener">Drive ↗</a>` : ""}</td>
         <td>${fmtSize(m.size)}</td><td>${m.group ? esc(m.group) : '<span class="muted">—</span>'}</td><td>${m.assignment_id ? esc(title(m.assignment_id)) : '<span class="muted">cả lớp</span>'}</td><td>${esc(m.note || "")}</td><td>${esc(fmtDate(m.created_at))}</td>
         <td><button class="linkbtn danger" data-a="del">Xoá</button></td></tr>`).join("") + "</tbody></table>"
       : '<div class="empty">Chưa có tài liệu nào.</div>';
@@ -322,7 +322,7 @@ async function loadShared(){
     $("#shGroups").innerHTML = [...new Set(ms.map(m => m.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi")).map(g => `<option value="${esc(g)}">`).join("");
     const sorted = [...ms].sort((a, b) => (a.group || "").localeCompare(b.group || "", "vi"));
     el.innerHTML = sorted.length ? `<table class="tbl"><thead><tr><th>Tệp</th><th>Dung lượng</th><th>Nhóm</th><th>Ghi chú</th><th>Ngày</th><th></th></tr></thead><tbody>`
-      + sorted.map(m => `<tr data-id="${m.id}"><td><a href="${esc(m.download)}" target="_blank" rel="noopener">⬇ ${esc(m.name)}</a>${m.link ? ` · <a href="${esc(m.link)}" target="_blank" rel="noopener">Drive ↗</a>` : ""}</td>
+      + sorted.map(m => `<tr data-id="${m.id}"><td><a href="${esc(m.download)}" target="_blank" rel="noopener" class="ic-dl">${esc(m.name)}</a>${m.link ? ` · <a href="${esc(m.link)}" target="_blank" rel="noopener">Drive ↗</a>` : ""}</td>
         <td>${fmtSize(m.size)}</td><td>${m.group ? esc(m.group) : '<span class="muted">—</span>'}</td><td>${esc(m.note || "")}</td><td>${esc(fmtDate(m.created_at))}</td><td><button class="linkbtn danger" data-a="del">Xoá</button></td></tr>`).join("") + "</tbody></table>"
       : '<div class="empty">Chưa có tài liệu chung nào.</div>';
   } catch (e){ el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
