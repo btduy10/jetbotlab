@@ -63,7 +63,7 @@ Tạo chuỗi ngẫu nhiên (PowerShell): `[Convert]::ToHexString([Security.Cryp
 
 ### 5. Redeploy rồi kiểm tra
 Deployments → Redeploy → mở `/admin` → **Đăng nhập bằng Google** (bằng email trong `ADMIN_EMAILS`). Bảng CSDL tự tạo ở lần đầu.
-Tab **Giáo viên** → mục **Kiểm tra cấu hình** phải toàn dấu ✓. Nút **Khởi tạo / cập nhật CSDL** chạy lại an toàn, không mất dữ liệu.
+Kiểm tra cấu hình: khi đang đăng nhập admin, mở `/api/class?a=config`, mọi mục phải có `"ok": true`. Ở tab **Giáo viên**, nút **Khởi tạo / cập nhật CSDL** chạy lại an toàn, không mất dữ liệu.
 
 ### Triển khai cho trường khác
 Fork repo → tạo dự án Vercel từ bản fork (Framework **Other**, không build) → làm lại bước 1–5 với tên miền và dự án Google Cloud

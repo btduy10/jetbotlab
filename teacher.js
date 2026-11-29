@@ -358,9 +358,9 @@ $("#newsList").addEventListener("click", async e => {
   try { await api("/api/class?a=announcements&id=" + b.closest(".row").dataset.id, { method: "DELETE" }); loadNews(); } catch (x){ toast(x.message); }
 });
 
-/* ---------- admin: thư mục Drive của giáo viên + kiểm tra cấu hình ---------- */
+/* ---------- admin: thư mục Drive của giáo viên ---------- */
 window.loadAdminExtras = async () => {
-  const dv = $("#driveOverview"), cf = $("#configList");
+  const dv = $("#driveOverview");
   try {
     const j = await api("/api/class?a=drive_overview");
     dv.innerHTML = j.teachers.length ? `<table class="tbl"><thead><tr><th>Giáo viên</th><th>Google Drive</th><th>Lớp (thư mục ảnh)</th></tr></thead><tbody>` + j.teachers.map(t => {
@@ -370,11 +370,6 @@ window.loadAdminExtras = async () => {
         <td>${cls.length ? cls.map(c => c.drive_link ? `<a href="${esc(c.drive_link)}" target="_blank" rel="noopener">${esc(c.name)} ↗</a>` : `<span class="muted">${esc(c.name)}</span>`).join(" · ") : '<span class="muted">—</span>'}</td></tr>`; }).join("") + "</tbody></table>"
       : '<div class="empty">Chưa có giáo viên nào.</div>';
   } catch (e){ dv.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
-  const NAMES = { google: "Đăng nhập Google", db: "Cơ sở dữ liệu (Neon)", auth_secret: "Khoá ký phiên AUTH_SECRET", token_key: "Khoá mã hoá TOKEN_ENC_KEY", admins: "Email admin", content: "Repo nội dung (bài học, sa bàn)" };
-  try {
-    const j = await api("/api/class?a=config");
-    cf.innerHTML = j.checks.map(c => `<li class="${c.ok ? "ok" : "bad"}"><b>${c.ok ? "✓" : "✗"} ${esc(NAMES[c.key] || c.key)}</b>${c.detail ? ` <small class="muted">${esc(c.detail)}</small>` : ""}${c.ok ? "" : `<div class="muted">${esc(c.fix)}</div>`}</li>`).join("");
-  } catch (e){ cf.innerHTML = `<li class="bad">${esc(e.message)}</li>`; }
 };
 
 /* ---------- tiết học: luân phiên robot thật ---------- */
