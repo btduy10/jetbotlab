@@ -936,7 +936,7 @@ renderAddRow();
 addRow.addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; const n = insertAfter(CELLS[CELLS.length-1], makeCell(b.dataset.t, "")); if (b.dataset.t === "md") n.el.classList.add("editing"); n.ta.focus(); });
 
 function loadCells(list, title){
-  if (K.running) stopAll();
+  if (RUN.active) stopAll(); else SIM.setMotors(0, 0);
   CUR_LESSON = null; if (typeof renderCrit === "function") renderCrit();
   cellsEl.innerHTML = ""; CELLS = []; ACTIVE = null;
   list.forEach(([t, s, a, m]) => { const c = makeCell(t, s, a, m); CELLS.push(c); cellsEl.appendChild(c.el); });
@@ -1005,7 +1005,7 @@ function outError(c, e){
 /* =====================================================================
    6. KERNEL (Skulpt – Python 3 trong trình duyệt)
    ===================================================================== */
-const K = { ready:false, running:false, queue:[], stop:false, count:0, cur:null, injected:new Set(), base:null };
+const K = { ready:false, queue:[], count:0, cur:null, injected:new Set(), base:null };
 let KSTAT = "kLoad";
 function kstat(s, key){ KSTAT = key; $("#kpill").dataset.s = s; $("#kstat").textContent = t(key); }
 function initKernel(){
@@ -1031,15 +1031,26 @@ function initKernel(){
 }
 // Robot còn "sống" sau khi ô code chạy xong: hàm camera.observe đang điều khiển, hoặc động cơ còn quay.
 function liveRobot(){ return !!(window.PF && [...PF.cams.values()].some(c => c.obs.length)) || SIM.cmd[0] !== 0 || SIM.cmd[1] !== 0; }
+// Phiên chạy (session.js): chạy ô, hàm camera, Dừng và lượt chấm đều qua đây.
+const RUN = createSession({
+  run: (thunk, handlers) => Sk.misceval.asyncToPromise(thunk, handlers),
+  enter: cell => { K.cb = cell || null; },
+  watching: () => !!(window.PF && PF.watching()),
+  halt(){
+    if (window.PF) PF.stopAll();
+    SIM.setMotors(0, 0); SIM.wakeAll();
+    K.queue.forEach(q => { q.state = ""; gutter(q); }); K.queue = [];
+  },
+  onStart: () => runStart(), onEnd: stopped => runEnd(stopped), onChange: () => updStop()
+});
+Object.defineProperty(K, "running", { get: () => RUN.busy });
 function updStop(){
   const on = K.running || liveRobot(), b = $("#bStop");
   if (b.disabled === on) b.disabled = !on;
   const live = on && !K.running; if (b.classList.contains("live") !== live) b.classList.toggle("live", live);
 }
 function setBusy(b){
-  const was = K.running;
-  K.running = b; updStop();
-  if (b && !was) runStart(); else if (!b && was) runEnd();
+  RUN.setBusy(b);
   kstat(b ? "busy" : "idle", b ? "kBusy" : "kIdle");
 }
 function runCells(list){
@@ -1065,18 +1076,18 @@ cellsEl.addEventListener("keydown", e => { if (/^(PageUp|PageDown|Home|End)$/.te
 async function pump(){
   if (!K.queue.length){ setBusy(false); K.cur = null; K.follow = false; return; }
   setBusy(true);
-  const c = K.queue.shift(); K.cur = c; K.stop = false; K.cb = null;
+  const c = K.queue.shift(); K.cur = c; K.cb = null;
+  const tk = RUN.token();
   c.state = "running"; c.out.innerHTML = ""; c.errLine = 0; c.errbar.hidden = true; gutter(c);
   followCell(c);
   let ok = true;
   try {
     if (window.PF) await PF.preload(c.src);
-    const mod = await Sk.misceval.asyncToPromise(() => window.PF ? PF.runMain(PF.preprocess(c.src)) : Sk.importMainWithBody("<stdin>", false, c.src, true),
-      { "*": () => { if (K.stop) throw { __stop: true }; } });
+    const mod = await RUN.exec(() => window.PF ? PF.runMain(PF.preprocess(c.src)) : Sk.importMainWithBody("<stdin>", false, c.src, true), null, tk);
     keepGlobals(mod);
   } catch (e) {
     ok = false;
-    if (e && e.__stop) RUNM.stopped = true; else RUNM.err = true;
+    if (!RUN.isStop(e)) RUNM.err = true;
     try { keepGlobals(Sk.sysmodules.mp$subscript(new Sk.builtin.str("__main__"))); } catch (x) {}
     SIM.setMotors(0, 0);
     outError(c, e);
@@ -1089,12 +1100,7 @@ function keepGlobals(mod){
   if (!mod || !mod.$d) return;
   for (const k in mod.$d){ if (k.startsWith("__")) continue; if (!K.base) K.base = new Set(Object.keys(Sk.builtins)); if (K.base.has(k) && !K.injected.has(k)) continue; Sk.builtins[k] = mod.$d[k]; K.injected.add(k); }
 }
-function stopAll(){
-  if (window.PF) PF.stopAll();
-  K.stop = true; SIM.setMotors(0, 0); SIM.wakeAll();
-  K.queue.forEach(q => { q.state = ""; gutter(q); }); K.queue = [];
-  updStop();
-}
+function stopAll(){ RUN.stop(); }
 function restartKernel(){
   stopAll();
   const done = () => {
@@ -1145,7 +1151,7 @@ $("#bCopy").onclick = () => {
 };
 let escT = 0;
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape"){ const n = performance.now(); if (n - escT < 500 && K.running) stopAll(); escT = n; }
+  if (e.key === "Escape"){ const n = performance.now(); if (n - escT < 500 && (RUN.active || liveRobot())) stopAll(); escT = n; }
 });
 
 /* ---------- drawer: lessons + API ---------- */
@@ -1737,7 +1743,7 @@ function homeRobot(){
   SIM.place(MAP.start, true); SIM.resetClock(); clearTrail(); toast(t("homeToast"));
 }
 function clearTrail(){ if (trail){ trail.n = 0; trail.geometry.setDrawRange(0, 0); } }
-$("#bHome").onclick = () => { if (K.running) stopAll(); else SIM.setMotors(0, 0); homeRobot(); };
+$("#bHome").onclick = () => { if (RUN.active) stopAll(); else SIM.setMotors(0, 0); homeRobot(); };
 
 /* ---------- toggles ---------- */
 const TG = { lidar: true, trail: true, cam: true, axis: true, edit: false, lbl: false, key: false };
@@ -1768,7 +1774,7 @@ renderMapSel();
 function setMap(id){
   if (!MAPS[id]) id = "open";
   MAPID = id; MAP = MAPS[id]; useField(MAP); BOXES = allBoxes(); mapSel.value = id; AI.inside = true;
-  if (K.running) stopAll(); else SIM.setMotors(0, 0);
+  if (RUN.active) stopAll(); else SIM.setMotors(0, 0);
   SIM.place(MAP.start, true); SIM.resetClock(); clearTrail();
   if (renderer) buildField();
   save();
@@ -1902,9 +1908,9 @@ async function aiTrain(h, name, epochs, testSize, lr){
   const { H, D } = m, BATCH = 8, MOM = 0.9, WD = 1e-4;
   const gW1 = new Float32Array(H*D), gb1 = new Float32Array(H), gW2 = new Float32Array(2*H), gb2 = new Float32Array(2);
   const vW1 = new Float32Array(H*D), vb1 = new Float32Array(H), vW2 = new Float32Array(2*H), vb2 = new Float32Array(2);
-  let best = -1, bestW = null;
+  let best = -1, bestW = null; const tk = RUN.token();
   for (let ep = 0; ep < epochs; ep++){
-    if (K.stop) break;
+    if (tk.dead) break;
     for (let i = train.length - 1; i > 0; i--){ const j = Math.floor(Math.random()*(i + 1)); [train[i], train[j]] = [train[j], train[i]]; }
     for (let s = 0; s < train.length; s += BATCH){
       gW1.fill(0); gb1.fill(0); gW2.fill(0); gb2.fill(0);
@@ -1980,6 +1986,7 @@ const FIELD_OFF = () => $("#main").classList.contains("nofield");
 function loop(now){
   requestAnimationFrame(loop);
   updStop();
+  if (RUN.active && !RUN.busy && RUNM.on && RUNM.reached) runEnd();   // chạy theo camera: tới đích là chấm ngay, không cần bấm Dừng
   const dt = Math.min(0.05, (now - lastT)/1000)*SPEED; lastT = now;
   simDebt = Math.min(simDebt + dt, 0.25);
   if (!pumping) simPump();
@@ -2096,7 +2103,7 @@ function applyLang(prev){
   $("#kstat").textContent = t(KSTAT);
   renderMapSel(); renderAddRow(); renderLessonName();
   // bài mẫu chưa sửa thì đổi sang bản cùng ngôn ngữ
-  if (prev && prev !== LANG && !K.running){
+  if (prev && prev !== LANG && !RUN.active){
     const cur = JSON.stringify(CELLS.map(c => [c.type, c.src]));
     for (const l of LESSONS){
       const o = lessonIn(l, prev);
@@ -2249,9 +2256,9 @@ function evaluateRun(cr, m){
   if (cr.stayInside) checks.push({ k: "inside", ok: !m.left });
   return { checks, completed: !m.err && checks.every(c => c.ok) };
 }
-function runEnd(){
+function runEnd(stopped){
   if (!RUNM.on) return;
-  RUNM.on = false;
+  RUNM.on = false; RUNM.stopped = !!stopped;
   const m = { time: +(SIM.t - RUNM.t0).toFixed(2), dist: +RUNM.dist.toFixed(3), coll: RUNM.coll, reached: RUNM.reached,
     reachT: RUNM.reachT === null ? null : +RUNM.reachT.toFixed(2), left: RUNM.left, err: RUNM.err, stopped: RUNM.stopped };
   const cr = CUR_LESSON && CUR_LESSON.criteria, ev = evaluateRun(cr, m);

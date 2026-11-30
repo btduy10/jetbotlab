@@ -1,0 +1,83 @@
+// Luồng lớp học và phân quyền qua HTTP thật (CSDL trong bộ nhớ, Google giả lập).
+const { test, before, after } = require("node:test"), assert = require("node:assert/strict");
+const { start, client } = require("./server");
+let S, admin, gv, gv2, hs1, hs2, guest, cid, code, aid;
+const C = "/api/class?a=";
+
+before(async () => {
+  S = await start();
+  [admin, gv, gv2, hs1, hs2, guest] = Array.from({ length: 6 }, () => client(S.base));
+  await admin.login("admin@test.local");
+  await gv.login("gv@test.local"); await gv2.login("gv2@test.local", "teacher");
+  assert.equal((await admin.post(C + "teachers", { email: "gv@test.local" })).status, 200);
+  await gv.connectDrive("gv@test.local");
+  await hs1.login("hs1@test.local", "student"); await hs2.login("hs2@test.local", "student");
+  cid = (await gv.post(C + "classes", { name: "10A1" })).body.id;
+  code = (await gv.get(C + "classes")).body.classes[0].join_code;
+  assert.match(code, /^[A-Z0-9]{6}$/);
+});
+after(() => S.close());
+
+test("vào lớp bằng mã; mã sai và lớp khoá bị từ chối", async () => {
+  assert.equal((await hs1.post(C + "join", { code: code.toLowerCase() })).status, 200);
+  assert.equal((await hs2.post(C + "join", { code: "ZZZZZZ" })).status, 404);
+  await gv.post(C + "class_code", { class: cid, open: false });
+  assert.equal((await hs2.post(C + "join", { code })).status, 403);
+  await gv.post(C + "class_code", { class: cid, open: true });
+});
+
+test("giao bài, lưu, nộp; điểm chỉ hiện sau khi trả bài", async () => {
+  const a = await gv.post(C + "assignments", { class: cid, lesson: "l2", title: "Hình vuông", week: "Tuần 1", period: "Tiết 1", due_at: "2099-01-01T00:00:00Z" });
+  assert.equal(a.status, 200, JSON.stringify(a.body)); aid = a.body.id;
+  assert.equal((await hs1.post(C + "save", { assignment: aid, notebook: [["code", "print(1)"]] })).status, 200);
+  assert.equal((await hs1.post(C + "submit", { assignment: aid, notebook: [["code", "print(1)"]] })).body.submission.status, "submitted");
+  const sid = (await gv.get(C + "progress&class=" + cid)).body.subs[0].id;
+  assert.equal((await gv.post(C + "grade", { submission: sid, scores: { task: 4, optim: 3, code: 4 }, comment: "Tốt" })).status, 200);
+  const mine = async () => (await hs1.get(C + "my")).body.assignments.find(x => x.id === aid);
+  assert.equal((await mine()).total, null);
+  await gv.post(C + "return", { assignment: aid });
+  assert.notEqual((await mine()).total, null);
+  assert.equal((await hs2.get(C + "review&submission=" + sid)).status, 403);
+  assert.equal((await gv2.get(C + "review&submission=" + sid)).status, 403);
+});
+
+test("phân quyền: khách, học sinh, giáo viên khác không đụng được lớp", async () => {
+  for (const [who, st] of [[guest, 401], [hs1, 403], [gv2, 403]]){
+    assert.equal((await who.get(C + "members&class=" + cid)).status, st);
+    assert.equal((await who.post(C + "assignments", { class: cid, lesson: "l2", title: "x" })).status, st);
+    assert.equal((await who.del(C + "classes&id=" + cid)).status, st);
+  }
+  for (const who of [guest, hs1, gv]) assert.ok([401, 403].includes((await who.get(C + "config")).status));
+  assert.equal((await hs2.get(C + "sub&assignment=" + aid)).status, 404);
+});
+
+test("ghi từ trang khác nguồn bị chặn", async () => {
+  assert.equal((await gv.post(C + "classes", { name: "x" }, { headers: { Origin: "https://evil.example" } })).status, 403);
+});
+
+test("ảnh bài làm: đúng người xem, tệp giả bị từ chối, trả bài rồi không xoá được", async () => {
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 88)]).toString("base64");
+  const b = (await gv.post(C + "assignments", { class: cid, lesson: "l3", title: "Ảnh", week: "Tuần 1", period: "Tiết 2", due_at: "2099-01-01T00:00:00Z", need_photo: true })).body.id;
+  assert.equal((await hs1.post(C + "submit", { assignment: b, notebook: [["code", "1"]] })).status, 400);
+  const up = await hs1.post("/api/file?a=upload", { assignment: b, data: jpg });
+  assert.equal(up.status, 200, JSON.stringify(up.body));
+  assert.equal((await hs1.post("/api/file?a=upload", { assignment: b, data: Buffer.from("hello world").toString("base64") })).status, 415);
+  const id = up.body.attachment.id, see = async w => (await w.get("/api/file?a=view&id=" + id)).status;
+  assert.deepEqual([await see(hs1), await see(gv), await see(admin), await see(hs2), await see(gv2), await see(guest)], [200, 200, 200, 404, 404, 401]);
+  await hs1.post(C + "submit", { assignment: b, notebook: [["code", "1"]] });
+  const sid = (await gv.get(C + "progress&class=" + cid)).body.subs.find(s => s.photos).id;
+  await gv.post(C + "grade", { submission: sid, scores: { task: 4, optim: 3, code: 4 } }); await gv.post(C + "return", { assignment: b });
+  assert.equal((await hs1.del("/api/file?id=" + id)).status, 403);
+});
+
+test("tài liệu chung: chỉ admin tải lên, khách xem được", async () => {
+  await admin.connectDrive("admin@test.local");
+  assert.equal((await gv.post(C + "material_start", { global: true, name: "a.ipynb", size: 5, mime: "text/plain" })).status, 403);
+  const s = await admin.post(C + "material_start", { global: true, name: "a.ipynb", size: 5, mime: "text/plain" });
+  assert.equal(s.status, 200, JSON.stringify(s.body));
+  const g = await (await fetch(s.body.upload_url, { method: "PUT", body: "hello" })).json();
+  assert.equal((await admin.post(C + "material_done", { global: true, file_id: g.id })).status, 200);
+  const pub = await guest.get(C + "public_materials");
+  assert.deepEqual(pub.body.materials.map(m => m.name), ["a.ipynb"]);
+  assert.deepEqual(S.MOCK.files[g.id].shared, ["anyone"]);
+});

@@ -2,8 +2,18 @@
   "name": "jetbotlab",
   "private": true,
   "description": "JetBot Lab – notebook Python mô phỏng JetBot + khu giáo viên",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
     "@neondatabase/serverless": "1.1.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "playwright-core": "1.65.1"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"tests/*.test.js\"",
+    "dev": "node tests/server.js"
   }
 }

@@ -14,11 +14,15 @@ Giao tiếp với chủ dự án bằng tiếng Việt. Góp ý của học sinh
   4. Bài mẫu `LESSONS` + `LESSONS_EN` 5. Notebook 6. Kernel Skulpt 7. Three.js 8. Khởi động
   9. Nội dung admin (`applyRemote`, mã có tiền tố `c-`, sa bàn ảnh `MAP.px` để cảm biến đọc màu, `FIELD` đổi theo `useField`)
   10. Tiêu chí hoàn thành: đo mỗi lượt chạy (`runStart/runTrack/runEnd`, `evaluateRun`), phát sự kiện `jbl:run`; `BUILTIN_META` = cấp độ + tiêu chí bài có sẵn.
+- `session.js` – nạp trước `app.js`: **phiên chạy** (`createSession`, trong app là `RUN`). Mọi đoạn Python chạy qua `RUN.exec` (ô, hàm camera, nút bấm) –
+  không gọi thẳng `Sk.misceval.asyncToPromise`, nếu không Dừng sẽ không chặn được. `RUN.busy` = có ô đang chạy (`K.running`), `RUN.active` = cả khi camera.observe đang điều khiển.
+  Thêm/bớt hàm camera phải gọi `RUN.update()`. Lượt chạy (`runStart/runEnd`) bám theo phiên.
+- `pfsim.js` – nạp sau `app.js`: mô phỏng thư viện của notebook path following (torch, ipywidgets, cv2…), ổ đĩa ảo (localStorage) và bảng Tệp.
 - `student.js` – nạp sau `app.js`, dùng chung biến toàn cục: tài khoản (`ACC`), bài được giao (`AS`, tự lưu 20 s / sau lượt chạy / khi ẩn tab),
-  gửi lượt chạy + nhịp thời gian, chế độ chấm `/?review=<submission>` (`RV`), dải tiết học (`LIVE`), góp ý.
+  gửi lượt chạy + nhịp thời gian, chế độ chấm `/?review=<submission>` (`RV`), dải tiết học (`LIVE`).
   Sự kiện: `jbl:auth` (đăng nhập xong), `jbl:save` (notebook đổi, từ `save()`), `jbl:run` (kết thúc lượt chạy).
 - `admin.html`/`admin.css`/`admin.js` – trang Giáo viên `/admin` (+ rewrite `/teacher`), chỉ tiếng Việt: bài học, sa bàn, giáo viên.
-  `teacher.js` – lớp học (tab Học sinh, Giao bài, Tiến độ & chấm bài, Bảng tin, Tiết học) + mã lớp, kết nối Drive, Drive/kiểm tra cấu hình cho admin (`loadAdminExtras`); hook vào admin qua `TEACHER_TABS`, `CLASS_SUBTABS`, `VIEWS`.
+  `teacher.js` – lớp học (tab Học sinh, Giao bài, Tiến độ & chấm bài, Bảng tin, Tiết học) + mã lớp, kết nối Drive, thư mục Drive cho admin (`loadAdminExtras`); hook vào admin qua `TEACHER_TABS`, `CLASS_SUBTABS`, `VIEWS`.
 - `api/` – Vercel Functions Node CommonJS. **Gói Hobby tối đa 12 function**: gom endpoint mới vào function có sẵn, định tuyến bằng `?a=`.
   - `_lib.js` lưu trữ nội dung GitHub (`GITHUB_TOKEN`, `GITHUB_DATA_REPO`) hoặc `JBL_DATA_DIR`; phiên `jbl_s` ký HMAC (`AUTH_SECRET`);
     `currentUser` đọc lại vai trò từ CSDL; `requireRole`; mã hoá token (`TOKEN_ENC_KEY`).
@@ -52,10 +56,12 @@ Hằng số ở `RB` trong `app.js`; mô hình 3D ở `buildRobot()`.
 - API ghi: kiểm `Origin` (`sameOrigin`), cookie `SameSite=Strict`; luôn kiểm quyền sở hữu lớp/bài trong `class.js`.
 
 ## Chạy thử
-Thử giao diện phải có header CSP như `vercel.json` (server tĩnh thường che lỗi `style=`). Thử đầy đủ bằng server Node gọi các hàm `api/` với
-`JBL_DATA_DIR`, `JBL_PGLITE` (+ `@electric-sql/pglite` cài ngoài repo), `JBL_DEV_LOGIN=1`, các biến `AUTH_SECRET`, `TOKEN_ENC_KEY`, `ADMIN_EMAILS`;
-có thể giả lập Google bằng cách thay `global.fetch` cho `oauth2.googleapis.com/token` và `www.googleapis.com/drive/v3` + `/upload/drive/v3` (Drive giả lập).
-Kiểm tra sáng/tối, VI/EN, điện thoại (~400 px), và phân quyền (học sinh / giáo viên khác / admin).
+- `npm test` (cần Chrome; máy chỉ có Edge thì đặt `PW_CHANNEL=msedge`): `tests/static` (cú pháp, trùng tên, song ngữ, danh sách bài), `tests/session`, `tests/api` (lớp học, phân quyền),
+  `tests/browser` (Dừng, lượt chạy, bài 1–9, bài 14→16, tràn ngang). Chạy một bài: `node --test --test-name-pattern="Dừng" tests/browser.test.js`.
+- `npm run dev` → http://127.0.0.1:5175, CSP như Vercel, CSDL trong bộ nhớ, Google/Drive giả lập (`tests/server.js`). Đăng nhập thử: `POST /api/auth?a=dev {email,name,role}`.
+- Sửa lỗi thì viết kiểm thử trước và **xác nhận nó báo đỏ trên code cũ**. Kiểm thử gắn `todo` là lỗi đã biết, chưa sửa.
+- Ngoài ra xem bằng mắt: sáng/tối, VI/EN, điện thoại (~400 px).
+- GitHub Actions chạy `npm test` khi push. `tests/` và `CLAUDE.md` không đưa lên web (`.vercelignore`).
 
 ## Việc đang chờ
 - Phần lắp ráp robot ảo (chủ dự án sẽ yêu cầu sau).

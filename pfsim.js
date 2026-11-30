@@ -315,7 +315,7 @@ function wEl(id){
       if (!w.click) return;
       const x = Math.max(0, Math.min(W - 1, Math.round(e.offsetX*W/c.clientWidth))), y = Math.max(0, Math.min(Hh - 1, Math.round(e.offsetY*Hh/c.clientHeight)));
       const content = Sk.ffi.remapToPy({ event: "click", eventData: { offsetX: x, offsetY: y } });
-      callPy(w.click, [w.self, content, Sk.builtin.none.none$], w.cell);
+      callPy(w.click, [w.self, content, Sk.builtin.none.none$], w.cell).catch(() => {});
     });
   } else if (w.kind === "inttext" || w.kind === "floattext"){
     el = mk("label", "pfw-row"); const s = mk("span", "desc"); s.textContent = o.description || ""; const inp = mk("input"); inp.type = "number"; inp.value = w.v === null ? 0 : w.v;
@@ -353,10 +353,9 @@ function setCell(id, cell){ const w = PF.widgets.get(id); if (!w) return; w.cell
 function wDisplay(id){ const cell = K.cb || K.cur; if (!cell) return; const el = wEl(id); setCell(id, cell); cell.out.appendChild(el); }
 
 /* ---------- gọi hàm Python từ JavaScript (nút bấm ảnh, camera.observe, traitlets.dlink) ---------- */
-async function callPy(fn, args, cell){
-  K.cb = cell || null;
-  try { return await Sk.misceval.asyncToPromise(() => Sk.misceval.callsimOrSuspendArray(fn, args)); }
-  catch (e){ if (cell) outError(cell, e); else console.error(e); throw e; }
+async function callPy(fn, args, cell, tk){
+  try { return await RUN.exec(() => Sk.misceval.callsimOrSuspendArray(fn, args), cell, tk); }
+  catch (e){ if (!RUN.isStop(e)){ if (cell) outError(cell, e); else console.error(e); } throw e; }
   finally { K.cb = null; }
 }
 
@@ -368,6 +367,7 @@ async function tick(){
   const cams = [...PF.cams.values()].filter(c => c.links.length || c.obs.length);
   if (!cams.length){ clearInterval(PF.timer); PF.timer = 0; return; }
   PF.tickBusy = true;
+  const tk = RUN.token();
   try {
     for (const c of cams){
       let fid; try { fid = aiCapture(); } catch (e){ return; }
@@ -375,14 +375,16 @@ async function tick(){
       for (const l of c.links.slice()){
         const w = PF.widgets.get(l.wid); if (!w || (w.cell && w.el && !w.el.isConnected)){ c.links.splice(c.links.indexOf(l), 1); continue; }
         if (!l.fn){ wSet(l.wid, "value", fid); continue; }
-        try { const r = await callPy(l.fn, [frame()], w.cell); const id = Sk.ffi.remapToJs(Sk.abstr.gattr(r, new Sk.builtin.str("_id"))); wSet(l.wid, "value", id); }
-        catch (e){ c.links.splice(c.links.indexOf(l), 1); }
+        try { const r = await callPy(l.fn, [frame()], w.cell, tk); const id = Sk.ffi.remapToJs(Sk.abstr.gattr(r, new Sk.builtin.str("_id"))); wSet(l.wid, "value", id); }
+        catch (e){ if (tk.dead) return; c.links.splice(c.links.indexOf(l), 1); }
+        if (tk.dead) return;
       }
       for (const o of c.obs.slice()){
         if (o.busy) continue; o.busy = true;
-        try { await callPy(o.fn, [new Sk.builtin.dict([new Sk.builtin.str("new"), frame()])], o.cell); }
-        catch (e){ const i = c.obs.indexOf(o); if (i >= 0) c.obs.splice(i, 1); SIM.setMotors(0, 0); }
+        try { await callPy(o.fn, [new Sk.builtin.dict([new Sk.builtin.str("new"), frame()])], o.cell, tk); }
+        catch (e){ if (tk.dead) return; const i = c.obs.indexOf(o); if (i >= 0) c.obs.splice(i, 1); SIM.setMotors(0, 0); RUNM.err = true; RUN.update(); }
         o.busy = false;
+        if (tk.dead) return;
       }
     }
   } finally { PF.tickBusy = false; }
@@ -398,6 +400,7 @@ PF.pyErr = pyErr;
 // tham số giữ nguyên là đối tượng Python (hàm gọi lại, lớp, widget)
 PF.raw = { w_on_click: [1, 2], cam_dlink: [2, 3], cam_observe: [1, 2], cam_unobserve: [1], call_noyield: [0, 1] };
 PF._tick = tick;   // để kiểm thử: chạy một nhịp camera
+PF.watching = () => [...PF.cams.values()].some(c => c.obs.length);
 PF.stopAll = () => { PF.cams.clear(); if (PF.timer){ clearInterval(PF.timer); PF.timer = 0; } };
 
 /* ---------- lệnh shell "!..." (như Jupyter) trên ổ đĩa ảo ---------- */
@@ -469,11 +472,11 @@ PF._api = {
     try { wSet(wid, "value", aiCapture()); } catch (e) {}   // có ảnh ngay, không chờ khung đầu tiên
     ensureTimer();
   },
-  cam_observe: (cid, fn, factory) => { PF.factory = factory; cam(cid).obs.push({ fn, cell: K.cb || K.cur, busy: false }); ensureTimer(); },
-  cam_unobserve: (cid, fn) => { const c = cam(cid); c.obs = c.obs.filter(o => o.fn !== fn); },
+  cam_observe: (cid, fn, factory) => { PF.factory = factory; cam(cid).obs.push({ fn, cell: K.cb || K.cur, busy: false }); ensureTimer(); RUN.update(); },
+  cam_unobserve: (cid, fn) => { const c = cam(cid); c.obs = c.obs.filter(o => o.fn !== fn); RUN.update(); },
   // camera.stop(): dừng các hàm gọi lại điều khiển robot. Ảnh xem trực tiếp vẫn chạy khi widget còn trên màn hình,
   // vì nút "Chạy" chạy cả notebook: ô camera.stop() ngay bên dưới sẽ làm ảnh để bấm gán nhãn bị đứng.
-  cam_stop: cid => { const c = PF.cams.get(cid); if (c) c.obs = []; },
+  cam_stop: cid => { const c = PF.cams.get(cid); if (c) c.obs = []; RUN.update(); },
   // khác
   uuid1: () => { const h = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(16).padStart(2, "0")).join(""); const x = h(16); return `${x.slice(0, 8)}-${x.slice(8, 12)}-1${x.slice(13, 16)}-${x.slice(16, 20)}-${x.slice(20, 32)}`; },
   json_dumps: s => JSON.stringify(s), json_loads: s => JSON.parse(s),
