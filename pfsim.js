@@ -4,7 +4,7 @@
    để học sinh chạy NGUYÊN VĂN code gốc trên sa bàn ảo:
    ipywidgets · traitlets · IPython.display · jupyter_clickable_image_widget · uuid · os · glob · json
    numpy · cv2 · PIL.Image · torch (+nn, optim, utils.data) · torchvision · torch2trt · open() · lệnh "!zip"
-   Tệp nằm trong "ổ đĩa ảo" của trình duyệt (localStorage). Mạng nơ-ron thay cho resnet18 trên GPU:
+   Tệp nằm trong "ổ đĩa ảo" của trình duyệt (storage.js). Mạng nơ-ron thay cho resnet18 trên GPU:
    ảnh thu về 24×24 màu → mạng tích chập nhỏ (2 lớp Conv3×3 + ReLU + AvgPool) → 2 đầu ra (x, y), huấn luyện bằng Adam ngay trong trình duyệt.
    Dùng chung biến toàn cục của app.js: AI, aiCapture, K, outText, outError, PYLIB, PY_ALLOWED, b64e, b64d, t.
    ===================================================================== */
@@ -51,16 +51,16 @@ function drawFrame(canvas, fid){
   const g = canvas.getContext("2d"); g.imageSmoothingEnabled = true; g.drawImage(cvA, 0, 0, canvas.width, canvas.height);
 }
 
-/* ---------- ổ đĩa ảo (localStorage): thư mục, ảnh 24×24, mô hình, văn bản ---------- */
-const VK = "jetbotlab.vfs.v1", VF = "jetbotlab.vfs.f:", VCACHE = new Map();
+/* ---------- ổ đĩa ảo: thư mục, ảnh 24×24, mô hình, văn bản ---------- */
+// Mỗi tệp/thư mục là một bản ghi "f:<đường dẫn>" = { m: thông tin, d: dữ liệu } trong kho của người đang dùng (storage.js).
+const VCACHE = new Map();
 let VIDX = null;
-const ls = {
-  get(k){ try { return localStorage.getItem(k); } catch (e){ return null; } },
-  set(k, v){ try { localStorage.setItem(k, v); } catch (e){ throw new Error("Bộ nhớ trình duyệt đã đầy. Hãy xoá bớt tệp (VD: !rm -r dataset_xy) rồi thử lại."); } },
-  del(k){ try { localStorage.removeItem(k); } catch (e){} }
-};
-function vidx(){ if (!VIDX){ let v = null; try { v = JSON.parse(ls.get(VK)); } catch (e){} VIDX = v && typeof v === "object" ? v : {}; } return VIDX; }
-const vsave = () => { ls.set(VK, JSON.stringify(VIDX)); if (PF.fsChanged) PF.fsChanged(); };
+function vidx(){ if (!VIDX){ VIDX = {}; for (const k of KHO.keys("f:")) VIDX[k.slice(2)] = KHO.get(k).m; } return VIDX; }
+const vData = p => { const r = KHO.get("f:" + norm(p)); return r && r.d || ""; };
+const vChanged = () => { if (PF.fsChanged) PF.fsChanged(); };
+function vSet(p, m, d){ if (!KHO.set("f:" + p, { m, d })) throw new Error(t("diskFull")); vidx()[p] = m; VCACHE.delete(p); }
+function vDel(p){ KHO.del("f:" + p); delete vidx()[p]; VCACHE.delete(p); }
+PF.diskChanged = () => { VIDX = null; VCACHE.clear(); vChanged(); };
 function norm(p){
   const parts = [];
   for (const x of String(p).replace(/\\/g, "/").replace(/^~?\/?(home\/jetbot\/(Notebooks\/)?)?/, "").split("/")){ if (!x || x === ".") continue; if (x === "..") parts.pop(); else parts.push(x); }
@@ -69,13 +69,12 @@ function norm(p){
 const parent = p => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
 function vIsDir(p){ p = norm(p); if (!p) return true; const x = vidx(); if (x[p]) return x[p].k === "dir"; return Object.keys(x).some(k => k.startsWith(p + "/")); }
 function vExists(p){ p = norm(p); return !p || !!vidx()[p] || vIsDir(p); }
-function vMakedirs(p){ p = norm(p); const x = vidx(); let cur = ""; for (const part of p.split("/")){ cur = cur ? cur + "/" + part : part; if (x[cur] && x[cur].k !== "dir") throw new Error("Không tạo được thư mục: đã có tệp " + cur); if (!x[cur]) x[cur] = { k: "dir", t: Date.now() }; } vsave(); }
+function vMakedirs(p){ p = norm(p); const x = vidx(); let cur = ""; for (const part of p.split("/")){ cur = cur ? cur + "/" + part : part; if (x[cur] && x[cur].k !== "dir") throw new Error("Không tạo được thư mục: đã có tệp " + cur); if (!x[cur]) vSet(cur, { k: "dir", t: Date.now() }, ""); } vChanged(); }
 function vNeedDir(p){ const d = parent(norm(p)); if (d && !vIsDir(d)) throw new Error("No such file or directory: '" + p + "'"); }
 function vPut(p, meta, data){
   p = norm(p); vNeedDir(p); const x = vidx();
   if (x[p] && x[p].k === "dir") throw new Error("Is a directory: '" + p + "'");
-  if (data !== undefined) ls.set(VF + p, data);
-  x[p] = Object.assign({ t: Date.now() }, meta); VCACHE.delete(p); vsave();
+  vSet(p, Object.assign({ t: Date.now() }, meta), data === undefined ? vData(p) : data); vChanged();
 }
 function vMeta(p){ p = norm(p); const m = vidx()[p]; if (!m || m.k === "dir") throw new Error("No such file or directory: '" + p + "'"); return m; }
 function vList(dir){
@@ -92,8 +91,8 @@ function vRemove(p, recursive){
   p = norm(p); const x = vidx(), kids = Object.keys(x).filter(k => k.startsWith(p + "/"));
   if (!x[p] && !kids.length) throw new Error("No such file or directory: '" + p + "'");
   if (kids.length && !recursive) throw new Error("Directory not empty: '" + p + "'");
-  for (const k of kids.concat(x[p] ? [p] : [])){ ls.del(VF + k); VCACHE.delete(k); delete x[k]; }
-  vsave();
+  for (const k of kids.concat(x[p] ? [p] : [])) vDel(k);
+  vChanged();
 }
 function vWriteImg(p, fid){
   const d = small(frameImg(fid)), u = new Uint8Array(D); for (let i = 0; i < D; i++) u[i] = Math.round(d[i]*255);
@@ -102,7 +101,7 @@ function vWriteImg(p, fid){
 function vReadImg(p){
   p = norm(p); if (VCACHE.has(p)) return VCACHE.get(p);
   const m = vMeta(p); if (m.k !== "img") throw new Error(/\.(jpe?g|png)$/i.test(p) ? "Ảnh rỗng: " + p + " (chụp khi ô camera chưa có hình). Mở bảng Tệp ở thanh bên trái, vào thư mục ảnh, bấm \"Xoá ảnh hỏng\" rồi chạy lại." : "Không đọc được ảnh: " + p);
-  const u = b64d(ls.get(VF + p) || ""); if (u.length !== D) throw new Error("Ảnh hỏng: " + p);
+  const u = b64d(vData(p)); if (u.length !== D) throw new Error("Ảnh hỏng: " + p);
   const d = new Float32Array(D); for (let i = 0; i < D; i++) d[i] = u[i]/255; VCACHE.set(p, d); return d;
 }
 // mô hình: lưu dạng float16 cho nhẹ
@@ -125,7 +124,7 @@ function vWriteModel(p, st){
 }
 function vReadModel(p){
   const m = vMeta(p); if (m.k !== "model") throw new Error("Tệp không phải mô hình PyTorch: " + p);
-  const u = b64d(ls.get(VF + norm(p)) || ""), h = new Uint16Array(u.buffer, u.byteOffset, u.length >> 1);
+  const u = b64d(vData(p)), h = new Uint16Array(u.buffer, u.byteOffset, u.length >> 1);
   const st = { k: "st", arch: archOf(m), out: m.out, H: m.H || HID }, A = ARCH[st.arch], sz = A.sizes(st);
   let o = 0; A.params.forEach((k, i) => { const a = new Float32Array(sz[i]); for (let q = 0; q < a.length; q++) a[q] = fromHalf(h[o++]); st[k] = a; });
   return st;
@@ -446,7 +445,7 @@ PF._api = {
   vfs_makedirs: (p, ok) => { if (vExists(p) && !ok) throw new Error("[Errno 17] File exists: '" + p + "'"); vMakedirs(p); },
   vfs_listdir: p => vList(p), vfs_glob: p => vGlob(p), vfs_remove: (p, rec) => vRemove(p, !!rec),
   vfs_write_frame: (p, fid) => vWriteImg(p, fid), vfs_write_text: (p, s) => vPut(p, { k: "text", size: String(s).length }, String(s)),
-  vfs_read_text: p => { const m = vMeta(p); return m.k === "text" ? (ls.get(VF + norm(p)) || "") : "<" + m.k + ">"; },
+  vfs_read_text: p => { const m = vMeta(p); return m.k === "text" ? vData(p) : "<" + m.k + ">"; },
   vfs_save_state: (p, sid) => vWriteModel(p, get(sid)), vfs_load_state: p => put(vReadModel(p)),
   // PIL
   pil_open: p => pil(new Float32Array(vReadImg(p))), pil_fromarray: (fid, bgr) => pilFromFrame(fid, !!bgr), pil_size: id => { const s = get(id); return [s.w, s.h]; },
@@ -1347,17 +1346,14 @@ function vEntries(dir){
 }
 const filesUnder = p => { p = norm(p); const x = vidx(); return Object.keys(x).filter(k => (k === p || k.startsWith(p + "/")) && x[k].k !== "dir"); };
 const isBroken = (name, m) => !!m && m.k !== "img" && m.k !== "dir" && isImgName(name);
-function vUsage(){ let n = 0; try { for (let i = 0; i < localStorage.length; i++){ const k = localStorage.key(i); if (k && k.startsWith("jetbotlab.vfs")) n += k.length + (localStorage.getItem(k) || "").length; } } catch (e){} return n; }
 function vRename(from, to){
   from = norm(from); to = norm(to); if (!from || !to || from === to) return;
   if (vExists(to)) throw new Error(L("Đã có tệp/thư mục tên ", "Already exists: ") + to);
   vNeedDir(to); const x = vidx();
   for (const k of Object.keys(x).filter(k => k === from || k.startsWith(from + "/"))){
-    const nk = to + k.slice(from.length), d = ls.get(VF + k);
-    if (d !== null) ls.set(VF + nk, d);
-    ls.del(VF + k); x[nk] = x[k]; delete x[k]; VCACHE.delete(k);
+    vSet(to + k.slice(from.length), x[k], vData(k)); vDel(k);
   }
-  vsave();
+  vChanged();
 }
 
 // ---- zip (không nén khi ghi; đọc được cả kiểu "deflate" bằng DecompressionStream của trình duyệt) ----
@@ -1404,14 +1400,14 @@ async function readZip(buf){
 // ---- chuyển tệp ổ đĩa ảo <-> tệp thật ----
 const MODEL_TAG = "jetbotlab-model";
 function imgToCanvas(p, size){
-  const u = b64d(ls.get(VF + norm(p)) || ""); if (u.length !== D) throw new Error(L("Ảnh hỏng: ", "Broken image: ") + p);
+  const u = b64d(vData(p)); if (u.length !== D) throw new Error(L("Ảnh hỏng: ", "Broken image: ") + p);
   const a = document.createElement("canvas"); a.width = a.height = R; const g = a.getContext("2d"), im = g.createImageData(R, R);
   for (let i = 0; i < R*R; i++){ for (let c = 0; c < 3; c++) im.data[i*4 + c] = u[c*R*R + i]; im.data[i*4 + 3] = 255; }
   g.putImageData(im, 0, 0); if (!size || size === R) return a;
   const b = document.createElement("canvas"); b.width = b.height = size; const gb = b.getContext("2d"); gb.imageSmoothingEnabled = true; gb.imageSmoothingQuality = "high"; gb.drawImage(a, 0, 0, size, size); return b;
 }
 async function fileBytes(p){
-  const m = vMeta(p), raw = ls.get(VF + norm(p)) || "";
+  const m = vMeta(p), raw = vData(p);
   if (m.k === "img"){ const blob = await new Promise(r => imgToCanvas(p, 224).toBlob(r, /\.png$/i.test(p) ? "image/png" : "image/jpeg", 0.92)); return new Uint8Array(await blob.arrayBuffer()); }
   if (m.k === "model") return new TextEncoder().encode(JSON.stringify({ format: MODEL_TAG, v: 1, arch: m.arch || "mlp", out: m.out, H: m.H, data: raw }));
   if (m.k === "zip"){ let list = []; try { list = JSON.parse(raw || "[]"); } catch (e){} return new Uint8Array(await (await zipOf(list.filter(vExists), "")).arrayBuffer()); }
@@ -1472,7 +1468,7 @@ PF.renderFiles = el => {
       `<span class="fm-name" title="${H(r.name)}">${r.dir ? `<button class="fm-open">${H(r.name)}</button>` : nameHtml(r.name)}<small>${H(info)}</small></span>` +
       `<span class="fm-act"><button data-fm="dl" title="${L("Tải về máy", "Download")}">${IC.dl}</button><button data-fm="ren" title="${L("Đổi tên", "Rename")}">${IC.ren}</button><button data-fm="del" title="${L("Xoá", "Delete")}">${IC.del}</button></span></li>`;
   };
-  const used = vUsage();
+  const used = KHO.usage;
   el.innerHTML = `<h3>${L("Tệp · ổ đĩa ảo", "Files · virtual disk")}</h3>
     <div class="fm-bar">
       <button data-fm="upload">${IC.up}<span>${L("Tải lên", "Upload")}</span></button>
@@ -1485,7 +1481,7 @@ PF.renderFiles = el => {
     ${broken.length ? `<div class="fm-warn">${L(`${broken.length} ảnh rỗng (chụp khi ô camera chưa có hình) sẽ làm lỗi bước huấn luyện.`, `${broken.length} empty images (taken before the camera had a picture) will break training.`)} <button data-fm="clean">${L("Xoá ảnh hỏng", "Delete broken")}</button></div>` : ""}
     <ul class="fm-list">${rows.length ? rows.slice(0, MAXROWS).map(row).join("") : `<li class="fm-empty">${L("Thư mục trống", "Empty folder")}</li>`}
     ${rows.length > MAXROWS ? `<li class="fm-empty">${L(`… và ${rows.length - MAXROWS} mục nữa`, `… and ${rows.length - MAXROWS} more`)}</li>` : ""}</ul>
-    <p class="fm-foot">${L("Đã dùng", "Used")} ${fmtSize(used)} / ~5 MB · ${L("Tệp lưu trong trình duyệt của máy này. Ảnh được thu nhỏ còn 24×24; tệp .pth là mô hình của mô phỏng, không dùng cho JetBot thật. Tải lên .zip để giải nén vào thư mục đang mở.", "Files live in this browser. Images are stored at 24×24; .pth files are simulator models, not for the real JetBot. Upload a .zip to extract it here.")}</p>`;
+    <p class="fm-foot">${L("Đã dùng", "Used")} ${fmtSize(used)} / ${fmtSize(KHO.cap)} · ${L("Tệp lưu trong trình duyệt của máy này, riêng cho tài khoản đang đăng nhập. Ảnh được thu nhỏ còn 24×24; tệp .pth là mô hình của mô phỏng, không dùng cho JetBot thật. Tải lên .zip để giải nén vào thư mục đang mở.", "Files live in this browser, separately for each account. Images are stored at 24×24; .pth files are simulator models, not for the real JetBot. Upload a .zip to extract it here.")}</p>`;
   el.querySelectorAll('.fm-row[data-k="img"] canvas').forEach(c => { try { const s = imgToCanvas(c.closest(".fm-row").dataset.p); c.getContext("2d").drawImage(s, 0, 0); } catch (e){} });
   el.onclick = e => fmClick(e).catch(err => toast(err.message));
   el.querySelector(".fm-in").onchange = e => fmUpload([...e.target.files]).catch(err => toast(err.message)).finally(() => { e.target.value = ""; });

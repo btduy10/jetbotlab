@@ -14,10 +14,13 @@ Giao tiếp với chủ dự án bằng tiếng Việt. Góp ý của học sinh
   4. Bài mẫu `LESSONS` + `LESSONS_EN` 5. Notebook 6. Kernel Skulpt 7. Three.js 8. Khởi động
   9. Nội dung admin (`applyRemote`, mã có tiền tố `c-`, sa bàn ảnh `MAP.px` để cảm biến đọc màu, `FIELD` đổi theo `useField`)
   10. Tiêu chí hoàn thành: đo mỗi lượt chạy (`runStart/runTrack/runEnd`, `evaluateRun`), phát sự kiện `jbl:run`; `BUILTIN_META` = cấp độ + tiêu chí bài có sẵn.
+- `storage.js` – nạp đầu tiên: **kho** (`createKho`, trong app là `KHO`), bài trên máy tách theo chủ (`guest` / `u:<id>`) trong IndexedDB, đọc/ghi đồng bộ qua bản sao bộ nhớ.
+  Khoá: `nb` (notebook), `f:<đường dẫn>` (ổ đĩa ảo), `ds:<tên>` (bộ ảnh), `model:<tệp>`. Dữ liệu của học sinh **không** ghi thẳng vào localStorage (chỉ lựa chọn giao diện, qua `store`).
+  Đổi người dùng chỉ qua `useOwner()` (app.js): ghi nốt, đổi kho, khởi động lại kernel, khôi phục notebook. Đăng nhập có bài khách → `offerAdopt()` hỏi rồi mới chuyển.
 - `session.js` – nạp trước `app.js`: **phiên chạy** (`createSession`, trong app là `RUN`). Mọi đoạn Python chạy qua `RUN.exec` (ô, hàm camera, nút bấm) –
   không gọi thẳng `Sk.misceval.asyncToPromise`, nếu không Dừng sẽ không chặn được. `RUN.busy` = có ô đang chạy (`K.running`), `RUN.active` = cả khi camera.observe đang điều khiển.
   Thêm/bớt hàm camera phải gọi `RUN.update()`. Lượt chạy (`runStart/runEnd`) bám theo phiên.
-- `pfsim.js` – nạp sau `app.js`: mô phỏng thư viện của notebook path following (torch, ipywidgets, cv2…), ổ đĩa ảo (localStorage) và bảng Tệp.
+- `pfsim.js` – nạp sau `app.js`: mô phỏng thư viện của notebook path following (torch, ipywidgets, cv2…), ổ đĩa ảo (trên `KHO`) và bảng Tệp.
 - `student.js` – nạp sau `app.js`, dùng chung biến toàn cục: tài khoản (`ACC`), bài được giao (`AS`, tự lưu 20 s / sau lượt chạy / khi ẩn tab),
   gửi lượt chạy + nhịp thời gian, chế độ chấm `/?review=<submission>` (`RV`), dải tiết học (`LIVE`).
   Sự kiện: `jbl:auth` (đăng nhập xong), `jbl:save` (notebook đổi, từ `save()`), `jbl:run` (kết thúc lượt chạy).
@@ -57,7 +60,7 @@ Hằng số ở `RB` trong `app.js`; mô hình 3D ở `buildRobot()`.
 
 ## Chạy thử
 - `npm test` (cần Chrome; máy chỉ có Edge thì đặt `PW_CHANNEL=msedge`): `tests/static` (cú pháp, trùng tên, song ngữ, danh sách bài), `tests/session`, `tests/api` (lớp học, phân quyền),
-  `tests/browser` (Dừng, lượt chạy, bài 1–9, bài 14→16, tràn ngang). Chạy một bài: `node --test --test-name-pattern="Dừng" tests/browser.test.js`.
+  `tests/browser` (Dừng, lượt chạy, kho lưu trữ, bài 1–9, bài 14→16, tràn ngang). Chạy một bài: `node --test --test-name-pattern="Dừng" tests/browser.test.js`.
 - `npm run dev` → http://127.0.0.1:5175, CSP như Vercel, CSDL trong bộ nhớ, Google/Drive giả lập (`tests/server.js`). Đăng nhập thử: `POST /api/auth?a=dev {email,name,role}`.
 - Sửa lỗi thì viết kiểm thử trước và **xác nhận nó báo đỏ trên code cũ**. Kiểm thử gắn `todo` là lỗi đã biết, chưa sửa.
 - Ngoài ra xem bằng mắt: sáng/tối, VI/EN, điện thoại (~400 px).

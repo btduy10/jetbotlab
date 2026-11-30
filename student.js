@@ -18,12 +18,57 @@ function renderUserBox(){
   }
   el.innerHTML = (me.role !== "student" ? `<a class="ubtn ghost" href="/admin" data-i18n="teacherArea">${esc(t("teacherArea"))}</a>` : "")
     + `<span class="uname" title="${attr(me.email)}">${esc(me.name || me.email)}</span><button class="ubtn ghost" id="bSignOut" data-i18n="logout">${esc(t("logout"))}</button>`;
-  $("#bSignOut").onclick = async () => { try { await api("/api/auth?a=logout", { method: "POST" }); } catch (e) {} ACC.me = null; renderUserBox(); document.dispatchEvent(new Event("jbl:auth")); };
+  $("#bSignOut").onclick = async () => {
+    saveNow(); try { await flushAssignment(); } catch (e) {}   // gửi nốt bài đang làm trước khi mất phiên
+    try { await api("/api/auth?a=logout", { method: "POST" }); } catch (e) { toast(e.message); return; }   // chưa đăng xuất được thì đừng giả vờ đã đăng xuất
+    ACC.me = null; await signedOut(); if (authBC) authBC.postMessage("out");
+  };
 }
+async function signedOut(){ $("#adoptBar").hidden = true; renderUserBox(); document.dispatchEvent(new Event("jbl:leave")); await useOwner("guest"); document.dispatchEvent(new Event("jbl:auth")); }
 async function loadMe(){
-  try { const j = await api("/api/auth?a=me"); ACC.me = j.user; ACC.google = j.google; } catch (e) { ACC.me = null; ACC.google = false; }
-  renderUserBox(); document.dispatchEvent(new Event("jbl:auth"));
+  try { const j = await api("/api/auth?a=me", { signal: AbortSignal.timeout(8000) }); ACC.me = j.user; ACC.google = j.google; } catch (e) { ACC.me = null; ACC.google = false; }
+  renderUserBox();
+  await useOwner(ACC.me ? "u:" + (ACC.me.id || "pw") : "guest");
+  document.dispatchEvent(new Event("jbl:auth")); offerAdopt();
   const err = new URLSearchParams(location.search).get("login_error"); if (err) toast(err);
+}
+// Đăng xuất ở tab này thì các tab khác cùng máy cũng thôi hiện bài của em.
+const authBC = typeof BroadcastChannel === "function" ? new BroadcastChannel("jetbotlab-auth") : null;
+if (authBC) authBC.onmessage = () => { if (ACC.me){ ACC.me = null; signedOut(); } };
+// Bài làm lúc chưa đăng nhập: hỏi có chuyển vào tài khoản không (máy chung có thể là bài của bạn khác).
+async function offerAdopt(){
+  const el = $("#adoptBar"), ns = KHO.ns; el.hidden = true;
+  if (!ACC.me || ns === "guest") return;
+  let recs; try { recs = await KHO.read("guest"); } catch (e) { return; }
+  const work = recs.filter(([k, v]) => k === "nb" ? !nbIsDefault(v) : k.startsWith("f:") ? v.m.k !== "dir" : true), sig = JSON.stringify(work.map(([k, v]) => [k, JSON.stringify(v).length]).sort());
+  if (!work.length || KHO.get("adoptNo") === sig || KHO.ns !== ns) return;
+  el.innerHTML = `<span>${esc(t("adoptQ"))}</span><span class="grow"></span><button class="go" id="adoptYes">${esc(t("adoptYes"))}</button><button id="adoptNo">${esc(t("adoptNo"))}</button>`;
+  el.hidden = false;
+  $("#adoptNo").onclick = () => { KHO.set("adoptNo", sig); el.hidden = true; };
+  $("#adoptYes").onclick = async () => {
+    el.hidden = true; saveNow(); aiFlush(); await KHO.flush();
+    const pairs = [], taken = k => KHO.has(k) || pairs.some(x => x[0] === k);
+    const free = k => { let nk = k, n = 1; while (taken(nk)) nk = k.replace(/(\.[^./]*)?$/, `_${n++}$1`); return nk; };
+    let nb = null;
+    for (const [k, v] of recs){
+      if (k === "nb") nb = nbIsDefault(v) ? null : v;
+      else if (k === "adoptNo") continue;
+      else if (!taken(k)) pairs.push([k, v]);
+      else if (k.startsWith("f:") && v.m.k !== "dir") pairs.push([free(k), v]);
+    }
+    // tài khoản đã có bài riêng thì không đè: cất bài kia thành tệp .ipynb trong bảng Tệp
+    const open = nb && nbIsDefault(KHO.get("nb")) && !AS.cur;
+    if (open) pairs.push(["nb", nb]);
+    else if (nb){
+      const j = JSON.stringify({ cells: nb.cells.map(c => ({ cell_type: c[0] === "md" ? "markdown" : "code", metadata: c[3] || {}, source: c[1], ...(c[0] === "md" ? {} : { outputs: [], execution_count: null }) })), metadata: {}, nbformat: 4, nbformat_minor: 5 });
+      pairs.push([free("f:" + t("adoptName") + ".ipynb"), { m: { k: "text", size: j.length, t: Date.now() }, d: j }]);
+    }
+    if (KHO.usage + JSON.stringify(pairs).length > KHO.cap){ toast(t("diskFull")); return; }
+    // ghi xong hết mới xoá bản gốc, để không bao giờ mất bài giữa chừng
+    try { await KHO.putAll(ns, pairs); await KHO.clear("guest"); } catch (e) { toast(t("saveFail")); return; }
+    if (KHO.ns !== ns) return;
+    await KHO.open(ns); PF.diskChanged(); AI.sets = {}; if (open) restoreNotebook(); toast(t("adoptDone"));
+  };
 }
 /* ---------- bài được giao ---------- */
 const AS = { list: [], news: [], classes: [], join: new URLSearchParams(location.search).get("join"), uploading: false, cur: null, lastSaved: "", saveT: 0, savedAt: null, saving: false, failed: false, deep: new URLSearchParams(location.search).get("assignment") };
@@ -252,6 +297,7 @@ async function openReview(){
   RV.d = j; renderReview();
 }
 
+document.addEventListener("jbl:leave", () => { leaveAssignment(); });
 document.addEventListener("jbl:auth", async () => {
   if (RV.id && !RV.d){ openReview(); return; }
   await loadAssignments();

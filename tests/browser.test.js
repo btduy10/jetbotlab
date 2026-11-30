@@ -1,6 +1,6 @@
 // Trang học trong trình duyệt thật (Chrome/Edge có sẵn trên máy; đặt PW_CHANNEL=msedge nếu không có Chrome).
 const { test, before, after, beforeEach, afterEach } = require("node:test"), assert = require("node:assert/strict");
-const { chromium } = require("playwright-core"), { start } = require("./server");
+const { chromium } = require("playwright-core"), { start, client } = require("./server");
 let S, B, ctx, page, problems;
 
 async function open(viewport){
@@ -12,7 +12,7 @@ async function newPage(){
   const p = await ctx.newPage();
   p.on("pageerror", e => problems.push("pageerror: " + e.message));
   p.on("console", m => { if (/Content Security Policy|Refused to/.test(m.text())) problems.push("CSP: " + m.text()); });
-  await p.goto(S.base + "/"); await p.waitForFunction(() => typeof K !== "undefined" && K.ready && window.PF, null, { timeout: 30000 });
+  await p.goto(S.base + "/"); await p.waitForFunction(() => typeof K !== "undefined" && K.ready && window.PF && KHO.ns !== null, null, { timeout: 30000 });
   await p.evaluate(() => {
     window.wait = ms => new Promise(r => setTimeout(r, ms));
     window.until = async (f, ms = 15000) => { const t0 = Date.now(); while (!f()){ if (Date.now() - t0 > ms) throw new Error("quá hạn: " + f); await wait(20); } };
@@ -177,26 +177,127 @@ for (const [w, h] of [[375, 812], [768, 1024], [1180, 760], [1440, 860]])
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth) <= 0);
   });
 
-/* ---------- đợt 3: kho lưu trữ (đang lỗi, chưa sửa → todo: báo đỏ nhưng không chặn) ---------- */
-test("hai tab cùng ghi tệp không làm mất tệp của nhau", { todo: "đợt 3" }, async () => {
+/* ---------- kho lưu trữ: tách theo tài khoản, an toàn hai tab, báo đúng khi không lưu được ---------- */
+const login = (p, email) => p.evaluate(async e => { await fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: e, name: e, role: "student" }) }); await loadMe(); }, email);
+const logout = p => p.evaluate(async () => { document.querySelector("#bSignOut").click(); await until(() => KHO.ns === "guest"); await wait(150); });
+const write = (p, src) => p.evaluate(async src => { loadCells([["code", "x"]], "t.ipynb"); const c = CELLS[0]; c.ta.value = src; c.ta.dispatchEvent(new Event("input", { bubbles: true })); await wait(450); await KHO.flush(); }, src);
+const src = p => p.evaluate(() => CELLS[0].src);
+const txt = p => p.evaluate(() => PF._api.vfs_glob("*.txt").sort());
+
+test("hai tab cùng ghi tệp không làm mất tệp của nhau, và thấy tệp của nhau ngay", async () => {
   const b = await newPage();
   await page.evaluate(() => PF._api.vfs_write_text("a.txt", "A")); await b.evaluate(() => PF._api.vfs_write_text("b.txt", "B")); await page.evaluate(() => PF._api.vfs_write_text("c.txt", "C"));
-  const names = await (await newPage()).evaluate(() => PF._api.vfs_glob("*.txt").sort());
-  assert.deepEqual(names, ["a.txt", "b.txt", "c.txt"]);
+  await page.waitForTimeout(300);
+  for (const p of [page, b]) assert.deepEqual(await txt(p), ["a.txt", "b.txt", "c.txt"]);
+  await b.evaluate(() => PF._api.vfs_remove("a.txt", false)); await page.waitForTimeout(300);
+  assert.deepEqual(await txt(page), ["b.txt", "c.txt"]);
+  assert.deepEqual(await txt(await newPage()), ["b.txt", "c.txt"]);
 });
-test("đầy bộ nhớ: báo đúng là bài chưa được lưu", { todo: "đợt 3" }, async () => {
+
+test("trình duyệt không ghi được: báo rõ là bài chưa được lưu", async () => {
   const msg = await page.evaluate(async () => {
-    loadCells([["code", "x = 1"]], "t.ipynb"); await wait(500);
-    for (const size of [100000, 50]) try { for (let i = 0;; i++) localStorage.setItem("z" + size + "_" + i, "x".repeat(size)); } catch (e){}
-    const c = CELLS[0]; c.ta.value = "#" + "y".repeat(3000); c.ta.dispatchEvent(new Event("input", { bubbles: true })); await wait(700); return document.querySelector("#toast").textContent;
+    IDBObjectStore.prototype.put = () => { throw new DOMException("full", "QuotaExceededError"); };
+    const c = CELLS.find(c => c.type === "code") || CELLS[0]; c.ta.value += " moi"; c.ta.dispatchEvent(new Event("input", { bubbles: true })); await wait(700); return document.querySelector("#toast").textContent;
   });
-  assert.doesNotMatch(msg, /Ảnh/); assert.match(msg, /chưa được lưu|chưa lưu/);
+  assert.match(msg, /CHƯA được lưu/); assert.doesNotMatch(msg, /Ảnh/);
 });
-test("máy dùng chung: đăng xuất thì không còn thấy bài của người trước", { todo: "đợt 3" }, async () => {
-  const src = await page.evaluate(async () => {
-    const login = e => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: e, name: e, role: "student" }) });
-    await login("a@test.local"); await loadMe(); loadCells([["code", "# BAI CUA A"]], "a.ipynb"); await wait(600); document.querySelector("#bSignOut").click(); await wait(600);
-    return CELLS[0].src;
+
+test("ổ đĩa ảo đầy: Python báo lỗi rõ, dữ liệu cũ còn nguyên", async () => {
+  const r = await page.evaluate(async () => {
+    PF._api.vfs_write_text("a.txt", "A"); let err = ""; try { PF._api.vfs_write_text("to.txt", "x".repeat(KHO.cap)); } catch (e){ err = e.message; } return { err, l: PF._api.vfs_glob("*.txt"), u: KHO.usage };
   });
-  assert.doesNotMatch(src, /BAI CUA A/);
+  assert.match(r.err, /đã đầy/); assert.deepEqual(r.l, ["a.txt"]); assert.ok(r.u < 1e6);
+});
+
+test("máy dùng chung: đăng xuất thì hết thấy bài, tệp, biến Python; đăng nhập lại thì có lại; bạn khác không thấy", async () => {
+  await login(page, "a@test.local"); await write(page, "# BAI CUA A");
+  await page.evaluate(async () => { PF._api.vfs_write_text("A.txt", "A"); await runMore([CELLS[0]]); const c = insertAfter(CELLS[0], makeCell("code", "bi_mat = 1")); await runMore([c]); await wait(400); });
+  await logout(page);
+  assert.doesNotMatch(await src(page), /BAI CUA A/); assert.deepEqual(await txt(page), []);
+  assert.match(await page.evaluate(async () => { await runAll(["print(bi_mat)"]); return outs()[0]; }), /NameError/);
+  await login(page, "b@test.local"); assert.doesNotMatch(await page.evaluate(() => CELLS.map(c => c.src).join("\n")), /BAI CUA A/); assert.deepEqual(await txt(page), []);
+  await logout(page); await login(page, "a@test.local");
+  assert.equal(await src(page), "# BAI CUA A"); assert.deepEqual(await txt(page), ["A.txt"]);
+  await page.reload(); await page.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns && KHO.ns !== "guest"); assert.equal(await src(page), "# BAI CUA A");
+});
+
+test("đăng xuất ở một tab thì tab kia cũng thôi hiện bài", async () => {
+  await login(page, "a2@test.local"); await write(page, "# BAI CUA A2"); const b = await newPage(); assert.equal(await src(b), "# BAI CUA A2");
+  await logout(page); await b.waitForFunction(() => KHO.ns === "guest"); await b.waitForTimeout(150); assert.doesNotMatch(await src(b), /A2/);
+});
+
+test("gõ xong tải lại trang ngay vẫn còn bài", async () => {
+  await page.evaluate(() => { loadCells([["code", "x"]], "t.ipynb"); const c = CELLS[0]; c.ta.value = "# vua go"; c.ta.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.reload(); await page.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns !== null); assert.equal(await src(page), "# vua go");
+});
+
+test("gõ xong đóng trang ngay: bài vào đúng kho của người đang đăng nhập, không lộ cho khách", async () => {
+  await login(page, "g@test.local");
+  await page.evaluate(() => { loadCells([["code", "x"]], "t.ipynb"); const c = CELLS[0]; c.ta.value = "# cua G"; c.ta.dispatchEvent(new Event("input", { bubbles: true })); });
+  await page.reload(); await page.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns && KHO.ns !== "guest"); assert.equal(await src(page), "# cua G");
+  assert.equal(await page.evaluate(() => localStorage.getItem("jetbotlab.tail")), null);
+});
+
+test("đang làm bài được giao mà đăng xuất ngay: bài vẫn được gửi lên máy chủ, máy không còn bài", async () => {
+  const gv = client(S.base), C = "/api/class?a="; await gv.login("gvx@test.local", "teacher");
+  const cid = (await gv.post(C + "classes", { name: "X" })).body.id, code = (await gv.get(C + "classes")).body.classes.find(c => c.id === cid).join_code;
+  const aid = (await gv.post(C + "assignments", { class: cid, lesson: "l2", title: "T", week: "1", period: "1", due_at: "2099-01-01T00:00:00Z" })).body.id;
+  await login(page, "hsx@test.local"); await page.evaluate(c => joinClass(c), code); await page.waitForTimeout(500);
+  await page.evaluate(id => openAssignment(id), aid); await page.waitForFunction(() => AS.cur);
+  await page.evaluate(() => { const c = CELLS.find(c => c.type === "code"); c.ta.value += "\n# SUA CUOI"; c.ta.dispatchEvent(new Event("input", { bubbles: true })); });
+  await logout(page);
+  const sid = (await gv.get(C + "progress&class=" + cid)).body.subs[0].id, r = await gv.get(C + "review&submission=" + sid);
+  assert.match(JSON.stringify(r.body.submission.notebook), /SUA CUOI/);
+  assert.equal(await page.evaluate(() => AS.cur), null); assert.doesNotMatch(await page.evaluate(() => CELLS.map(c => c.src).join()), /SUA CUOI/);
+});
+
+test("link mở thẳng một bài không bị bài đã lưu đè", async () => {
+  await write(page, "# DANG LAM"); await page.goto(S.base + "/?lesson=l5"); await page.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns !== null && CUR_LESSON && CUR_LESSON.id === "l5"); await page.waitForTimeout(500);
+  assert.equal(await page.evaluate(() => CUR_LESSON.id), "l5");
+});
+
+test("dữ liệu bản cũ (localStorage) tự chuyển vào kho khách, không mất gì", async () => {
+  await page.evaluate(async () => {
+    await KHO.flush(); await KHO.clear("guest");
+    localStorage.setItem("jetbotlab.nb.v1", JSON.stringify({ title: "cu.ipynb", map: "open", lesson: null, cells: [["code", "# BAI CU"]] }));
+    localStorage.setItem("jetbotlab.vfs.v1", JSON.stringify({ d: { k: "dir", t: 1 }, "d/x.txt": { k: "text", size: 2, t: 1 } })); localStorage.setItem("jetbotlab.vfs.f:d/x.txt", "xy");
+    localStorage.setItem("jetbotlab.ds.v1.bo", "[]"); localStorage.setItem("jetbotlab.lang", '"vi"'); removeEventListener("pagehide", saveNow);
+  });
+  const b = await newPage();
+  assert.equal(await src(b), "# BAI CU"); assert.equal(await b.evaluate(() => PF._api.vfs_read_text("d/x.txt")), "xy");
+  assert.deepEqual(await b.evaluate(() => Object.keys(localStorage).filter(k => /nb\.v1|vfs|ds\.v1/.test(k))), []); assert.equal(await b.evaluate(() => localStorage.getItem("jetbotlab.lang")), '"vi"');
+});
+
+test("bài làm khi chưa đăng nhập: hỏi rồi mới chuyển; bấm Chuyển thì vào tài khoản và không còn ở kho khách", async () => {
+  await write(page, "# LAM TRUOC"); await page.evaluate(() => PF._api.vfs_write_text("k.txt", "K"));
+  await login(page, "c@test.local"); await page.waitForSelector("#adoptBar:not([hidden])");
+  assert.doesNotMatch(await src(page), /LAM TRUOC/); assert.deepEqual(await txt(page), []);
+  await page.click("#adoptYes"); await page.waitForFunction(() => CELLS[0].src === "# LAM TRUOC"); assert.deepEqual(await txt(page), ["k.txt"]);
+  await logout(page); assert.doesNotMatch(await src(page), /LAM TRUOC/); assert.deepEqual(await txt(page), []);
+  await login(page, "c@test.local"); assert.equal(await src(page), "# LAM TRUOC");
+});
+
+test("bài làm khi chưa đăng nhập: tài khoản đã có bài thì không bị đè; từ chối thì không hỏi lại", async () => {
+  await login(page, "d@test.local"); await write(page, "# BAI D"); await page.evaluate(() => PF._api.vfs_write_text("k.txt", "cua D")); await logout(page);
+  await write(page, "# CUA KHACH"); await page.evaluate(() => PF._api.vfs_write_text("k.txt", "cua khach"));
+  await login(page, "e@test.local"); await page.waitForSelector("#adoptBar:not([hidden])"); await page.click("#adoptNo"); await logout(page);
+  await login(page, "e@test.local"); await page.waitForTimeout(300); assert.equal(await page.isVisible("#adoptBar"), false); await logout(page);
+  assert.equal(await src(page), "# CUA KHACH");
+  await login(page, "d@test.local"); await page.waitForSelector("#adoptBar:not([hidden])"); await page.click("#adoptYes"); await page.waitForTimeout(600);
+  assert.equal(await src(page), "# BAI D");
+  const f = await page.evaluate(() => [PF._api.vfs_read_text("k.txt"), PF._api.vfs_read_text("k_1.txt"), PF._api.vfs_glob("*.ipynb").map(p => PF._api.vfs_read_text(p)).join()]);
+  assert.deepEqual(f.slice(0, 2), ["cua D", "cua khach"]); assert.match(f[2], /CUA KHACH/);
+});
+
+test("chuyển bài mà ghi hỏng giữa chừng thì bản gốc còn nguyên", async () => {
+  await write(page, "# QUY"); await login(page, "f@test.local"); await page.waitForSelector("#adoptBar:not([hidden])"); await page.waitForTimeout(600);
+  await page.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function(){ IDBObjectStore.prototype.put = put; throw new DOMException("full", "QuotaExceededError"); }; });
+  await page.click("#adoptYes"); await page.waitForTimeout(500); await logout(page); assert.equal(await src(page), "# QUY");
+});
+
+test("ảnh, đổi tên, xoá thư mục trong bảng Tệp còn đúng sau khi tải lại", async () => {
+  await page.evaluate(async () => { PF._api.vfs_makedirs("d", true); PF._api.vfs_write_frame("d/a.jpg", aiCapture()); PF._api.vfs_write_text("d/b.txt", "B"); PF._api.vfs_write_text("z.txt", "Z"); PF._api.vfs_remove("z.txt", false); await KHO.flush(); });
+  await page.reload(); await page.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns !== null && window.PF);
+  const r = await page.evaluate(async () => ({ l: PF._api.vfs_listdir("d").sort(), z: PF._api.vfs_exists("z.txt"), jpg: (await PF._fm.fileBytes("d/a.jpg")).length }));
+  assert.deepEqual(r.l, ["a.jpg", "b.txt"]); assert.equal(r.z, false); assert.ok(r.jpg > 300);
 });

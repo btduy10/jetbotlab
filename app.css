@@ -651,3 +651,5 @@ input[type=file]{display:none}
 @media (prefers-reduced-motion:reduce){
   .hintbox,.critbox .pass,.aiw-btns button:active,.aiw-pose button:active,.md .say:not(.spot):active,.fm-path button:active,.mats .mat:active{transform:none!important}
 }
+.cells[inert]{opacity:.6}
+.asbar.adopt{order:97;background:var(--note-bg);border-color:var(--note-line);color:var(--note-ink)}
