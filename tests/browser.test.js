@@ -291,8 +291,9 @@ test("bài làm khi chưa đăng nhập: tài khoản đã có bài thì không 
 
 test("chuyển bài mà ghi hỏng giữa chừng thì bản gốc còn nguyên", async () => {
   await write(page, "# QUY"); await login(page, "f@test.local"); await page.waitForSelector("#adoptBar:not([hidden])"); await page.waitForTimeout(600);
-  await page.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function(){ IDBObjectStore.prototype.put = put; throw new DOMException("full", "QuotaExceededError"); }; });
-  await page.click("#adoptYes"); await page.waitForTimeout(500); await logout(page); assert.equal(await src(page), "# QUY");
+  await page.evaluate(() => { window.put0 = IDBObjectStore.prototype.put; window.puts = 0; IDBObjectStore.prototype.put = function(){ puts++; throw new DOMException("full", "QuotaExceededError"); }; });
+  await page.click("#adoptYes"); await page.waitForFunction(() => puts > 0 && /CHƯA/.test(document.querySelector("#toast").textContent)); await page.waitForTimeout(300);
+  await page.evaluate(() => { IDBObjectStore.prototype.put = put0; }); assert.match(JSON.stringify(await page.evaluate(() => KHO.read("guest"))), /QUY/); await logout(page); assert.equal(await src(page), "# QUY");
 });
 
 test("ảnh, đổi tên, xoá thư mục trong bảng Tệp còn đúng sau khi tải lại", async () => {
