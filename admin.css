@@ -131,7 +131,6 @@ label.invalid input,label.invalid select{border-color:var(--err);background:colo
 .legal-note a{color:var(--muted)}
 /* lớp: mã lớp + Google Drive */
 .clsbox{display:grid;gap:8px}
-.jhow{margin:0;line-height:1.55}
 .joinbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .joinbox .jcode{font:700 22px var(--f-code);letter-spacing:.18em;color:var(--accent-ink);padding:2px 10px;border:1px dashed var(--line);border-radius:var(--r);background:var(--panel-2)}
 .drivebox{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;border-top:1px dashed var(--line);padding-top:8px}
