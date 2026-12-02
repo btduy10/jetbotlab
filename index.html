@@ -33,6 +33,15 @@
         <select id="speedSel"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
       </label>
       <div class="userbox" id="userBox"></div>
+      <dialog class="joindlg" id="joinDlg" aria-labelledby="joinDlgT">
+        <form method="dialog" id="joinDlgForm">
+          <h2 id="joinDlgT" data-i18n="jdTitle">Vào lớp</h2>
+          <p id="joinDlgHint" class="jd-hint"></p>
+          <input id="joinDlgCode" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" data-i18n-aria="asJoinPh" aria-label="Mã lớp">
+          <p class="jd-err" id="joinDlgErr" role="alert"></p>
+          <div class="jd-act"><button value="cancel" type="button" class="jd-cancel" id="joinDlgX" data-i18n="jdCancel">Huỷ</button><button class="jd-go" id="joinDlgGo" value="go"></button></div>
+        </form>
+      </dialog>
       <div class="seg lang" id="langSeg" role="group" data-i18n-aria="langAria" aria-label="Ngôn ngữ">
         <button data-lang="vi" aria-pressed="true" lang="vi" title="Tiếng Việt">VI</button>
         <button data-lang="en" aria-pressed="false" lang="en" title="English">EN</button>

@@ -56,6 +56,8 @@ function renderClsBox(){
       <button class="btn" id="jcCopyLink">Chép link mời</button><button class="btn ghost" id="jcCopyCode">Chép mã</button>
       <label class="check"><input type="checkbox" id="jcOpen"${c.join_open !== false ? " checked" : ""}> Cho học sinh tự vào lớp</label>
       <button class="btn ghost" id="jcReset">Đổi mã</button></div>
+    <p class="a-hint jhow"><b>Học sinh vào lớp:</b> mở trang ${esc(location.host)} → bấm <b>Vào lớp</b> ở góc trên bên phải → nhập mã <b>${esc(c.join_code || "")}</b> → đăng nhập Google.
+      Hoặc gửi <b>link mời</b>: em bấm vào, đăng nhập là tự vào lớp. Mỗi em dùng tài khoản Google của mình.</p>
     <div class="drivebox">${drive}</div>`;
   $("#jcCopyLink").onclick = () => copyText(joinLink(c), "Đã chép link mời: " + joinLink(c));
   $("#jcCopyCode").onclick = () => copyText(c.join_code, "Đã chép mã lớp " + c.join_code);

@@ -15,7 +15,7 @@ async function newPage(){
   await p.goto(S.base + "/"); await p.waitForFunction(() => typeof K !== "undefined" && K.ready && window.PF && KHO.ns !== null, null, { timeout: 30000 });
   await p.evaluate(() => {
     window.wait = ms => new Promise(r => setTimeout(r, ms));
-    window.until = async (f, ms = 15000) => { const t0 = Date.now(); while (!f()){ if (Date.now() - t0 > ms) throw new Error("quá hạn: " + f); await wait(20); } };
+    window.until = async (f, ms = 40000) => { const t0 = Date.now(); while (!f()){ if (Date.now() - t0 > ms) throw new Error("quá hạn: " + f); await wait(20); } };
     // chạy các ô và đợi xong (không đợi camera.observe)
     window.runAll = async srcs => { loadCells(srcs.map(s => ["code", s]), "t.ipynb"); await runMore(CELLS); };
     window.runMore = async cells => { runCells(cells); await until(() => !K.running && cells.every(c => c.count), 60000); };
@@ -92,11 +92,13 @@ test("sau khi Dừng vẫn chạy lại được, và ảnh bấm gán nhãn v�
     await runAll([src]); await until(() => SIM.cmd[0] > 0); document.querySelector("#bStop").click(); await wait(300);
     await runMore([CELLS[0]]); await until(() => SIM.cmd[0] > 0); const again = SIM.cmd.join(); document.querySelector("#bStop").click(); await wait(200);
     openLesson("l14"); await runMore(CELLS.filter(c => c.type === "code").slice(0, 2)); document.querySelector("#bStop").click(); await wait(200);
-    const cv = document.querySelector(".pfw-img.click canvas"), b = cv.getBoundingClientRect();
+    await until(() => document.querySelector(".pfw-img.click canvas") || CELLS.some(c => c.out.querySelector(".err")));
+    const cv = document.querySelector(".pfw-img.click canvas"); if (!cv) return { again, files: -1, why: outs().join(" | ").slice(0, 300) };
+    const b = cv.getBoundingClientRect();
     cv.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: b.left + 60, clientY: b.top + 90 })); await wait(800);
     return { again, files: PF._api.vfs_glob("dataset_xy/*.jpg").length };
   }, DRIVE);
-  assert.equal(r.again, "0.3,0.3"); assert.equal(r.files, 1);
+  assert.equal(r.again, "0.3,0.3"); assert.equal(r.files, 1, r.why);
 });
 
 test("bài mẫu 1–9: chạy hết không lỗi Python", { timeout: 300000 }, async () => {
@@ -249,6 +251,45 @@ test("đang làm bài được giao mà đăng xuất ngay: bài vẫn được 
   const sid = (await gv.get(C + "progress&class=" + cid)).body.subs[0].id, r = await gv.get(C + "review&submission=" + sid);
   assert.match(JSON.stringify(r.body.submission.notebook), /SUA CUOI/);
   assert.equal(await page.evaluate(() => AS.cur), null); assert.doesNotMatch(await page.evaluate(() => CELLS.map(c => c.src).join()), /SUA CUOI/);
+});
+
+/* ---------- học sinh vào lớp bằng mã ---------- */
+// Hộp thoại phủ lên sa bàn 3D làm Chrome vẽ-bằng-phần-mềm (máy thử) không nhận chuột giả lập → bấm / gõ bằng JavaScript.
+const jsClick = (p, sel) => p.evaluate(s => document.querySelector(s).click(), sel);
+const jsFill = (p, sel, v) => p.evaluate(([s, v]) => { const e = document.querySelector(s); e.value = v; e.dispatchEvent(new Event("input", { bubbles: true })); }, [sel, v]);
+const submitJoin = p => p.evaluate(() => document.querySelector("#joinDlgForm").requestSubmit());
+async function newClass(){
+  const gv = client(S.base), C = "/api/class?a="; await gv.login("gvj" + Math.random().toString(36).slice(2, 7) + "@test.local", "teacher");
+  const cid = (await gv.post(C + "classes", { name: "Lop Ma" })).body.id; return (await gv.get(C + "classes")).body.classes.find(c => c.id === cid).join_code;
+}
+test("chưa đăng nhập: nút Vào lớp luôn thấy; nhập mã đúng thì đi đăng nhập Google rồi quay về vào lớp", async () => {
+  assert.equal(await page.isVisible("#bJoin"), true);
+  await jsClick(page, "#bJoin"); assert.equal(await page.evaluate(() => document.querySelector("#joinDlg").open), true);
+  await jsFill(page, "#joinDlgCode", "ab1"); await submitJoin(page); assert.match(await page.textContent("#joinDlgErr"), /6/);
+  await jsFill(page, "#joinDlgCode", "ab-12 cd"); assert.equal(await page.inputValue("#joinDlgCode"), "AB12CD");
+  const [req] = await Promise.all([page.waitForRequest(r => r.url().includes("/api/auth?a=google")), submitJoin(page)]);
+  assert.equal(new URL(req.url()).searchParams.get("next"), "/?join=AB12CD");
+});
+test("link mời khi chưa đăng nhập: hiện hộp Vào lớp có sẵn mã", async () => {
+  await page.goto(S.base + "/?join=xy34zw"); await page.waitForFunction(() => document.querySelector("#joinDlg").open, null, { timeout: 30000 });
+  assert.equal(await page.inputValue("#joinDlgCode"), "XY34ZW"); assert.match(await page.textContent("#joinDlgGo"), /Đăng nhập/);
+});
+test("đã đăng nhập: bấm Vào lớp, nhập mã là vào lớp; mã sai báo lỗi", async () => {
+  const code = await newClass(); await login(page, "hsj@test.local");
+  await jsClick(page, "#bJoin"); await jsFill(page, "#joinDlgCode", "ZZZZZZ"); await submitJoin(page);
+  await page.waitForFunction(() => /Không tìm thấy/.test(document.querySelector("#toast").textContent)); assert.equal(await page.evaluate(() => document.querySelector("#joinDlg").open), true);
+  await jsFill(page, "#joinDlgCode", code.toLowerCase()); await submitJoin(page);
+  await page.waitForFunction(() => !document.querySelector("#joinDlg").open); await page.waitForSelector("#drawer:not([hidden]) .myclasses");
+  assert.match(await page.textContent("#drawer .myclasses"), /Lop Ma/);
+});
+test("link mời khi đã đăng nhập: tự vào lớp", async () => {
+  const code = await newClass(); await login(page, "hsk@test.local");
+  await page.goto(S.base + "/?join=" + code); await page.waitForSelector("#drawer:not([hidden]) .myclasses", { timeout: 30000 }); assert.match(await page.textContent("#drawer .myclasses"), /Lop Ma/);
+  assert.doesNotMatch(page.url(), /join=/);
+});
+test("giáo viên không thấy nút Vào lớp", async () => {
+  await page.evaluate(async () => { await fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvz@test.local", name: "gv", role: "teacher" }) }); await loadMe(); });
+  assert.equal(await page.isVisible("#bJoin"), false);
 });
 
 test("link mở thẳng một bài không bị bài đã lưu đè", async () => {

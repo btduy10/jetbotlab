@@ -72,7 +72,7 @@ của trường đó. Mỗi trường có CSDL, admin và Drive giáo viên riê
 ## Hướng dẫn nhanh cho giáo viên
 1. Admin thêm Gmail giáo viên ở tab **Giáo viên**.
 2. Giáo viên mở `/admin` → **Lớp học** → tạo lớp → bấm **Kết nối Google Drive** (một lần, để học sinh nộp được ảnh).
-3. **Mời học sinh**: gửi **link mời** (`/?join=MÃ`) hoặc **mã lớp** 6 ký tự; em đăng nhập Google là vào lớp
+3. **Mời học sinh**: gửi **link mời** (`/?join=MÃ`): em bấm, đăng nhập Google là vào lớp. Hoặc đọc **mã lớp** 6 ký tự: em mở trang học → bấm **Vào lớp** (góc trên bên phải) → nhập mã → đăng nhập Google
    (hoặc dán danh sách email ở tab *Học sinh*). Bỏ tick *Cho học sinh tự vào lớp* để khoá lớp; *Đổi mã* nếu lộ mã.
    Cột **Nhóm** dùng cho luân phiên robot thật.
 4. **Bài học**: tải `.ipynb`, chọn sa bàn, cấp độ 1–5, loại (bài học/thử thách) và **tiêu chí hoàn thành**

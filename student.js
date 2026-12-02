@@ -11,13 +11,16 @@ async function api(path, opts = {}){
 }
 function renderUserBox(){
   const el = $("#userBox"), me = ACC.me;
+  const joinBtn = !me || me.role === "student" ? `<button class="ubtn join" id="bJoin" data-i18n="jdBtn">${esc(t("jdBtn"))}</button>` : "";
   if (!me){
     const next = encodeURIComponent(location.pathname + location.search);
-    el.innerHTML = ACC.google ? `<a class="ubtn" href="/api/auth?a=google&amp;next=${next}">${G_ICON}<span data-i18n="login">${esc(t("login"))}</span></a>` : "";
+    el.innerHTML = joinBtn + (ACC.google ? `<a class="ubtn" href="/api/auth?a=google&amp;next=${next}">${G_ICON}<span data-i18n="login">${esc(t("login"))}</span></a>` : "");
+    $("#bJoin").onclick = () => openJoin("");
     return;
   }
-  el.innerHTML = (me.role !== "student" ? `<a class="ubtn ghost" href="/admin" data-i18n="teacherArea">${esc(t("teacherArea"))}</a>` : "")
+  el.innerHTML = joinBtn + (me.role !== "student" ? `<a class="ubtn ghost" href="/admin" data-i18n="teacherArea">${esc(t("teacherArea"))}</a>` : "")
     + `<span class="uname" title="${attr(me.email)}">${esc(me.name || me.email)}</span><button class="ubtn ghost" id="bSignOut" data-i18n="logout">${esc(t("logout"))}</button>`;
+  if ($("#bJoin")) $("#bJoin").onclick = () => openJoin("");
   $("#bSignOut").onclick = async () => {
     saveNow(); try { await flushAssignment(); } catch (e) {}   // gửi nốt bài đang làm trước khi mất phiên
     try { await api("/api/auth?a=logout", { method: "POST" }); } catch (e) { toast(e.message); return; }   // chưa đăng xuất được thì đừng giả vờ đã đăng xuất
@@ -114,6 +117,26 @@ window.publicFilesHtml = () => PUB.list.length ? `<details class="pubfiles" open
 function bindJoin(){
   const f = $("#joinForm"); if (!f) return;
   f.onsubmit = e => { e.preventDefault(); joinClass(f.elements.code.value); };
+}
+// Hộp "Vào lớp": nhập mã; chưa đăng nhập thì đi đăng nhập Google với link mời (/?join=MÃ), quay về là tự vào lớp.
+const cleanCode = s => String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+function openJoin(code){
+  const d = $("#joinDlg"), inp = $("#joinDlgCode"), go = $("#joinDlgGo"), err = $("#joinDlgErr");
+  const sync = () => { err.textContent = ""; go.textContent = t(ACC.me ? "jdGoIn" : "jdGoOut"); $("#joinDlgHint").textContent = t(ACC.me ? "jdHintIn" : "jdHintOut"); };
+  inp.value = cleanCode(code); inp.placeholder = t("asJoinPh"); sync();
+  inp.oninput = () => { const v = cleanCode(inp.value); if (v !== inp.value) inp.value = v; err.textContent = ""; };
+  $("#joinDlgX").onclick = () => d.close();
+  $("#joinDlgForm").onsubmit = async e => {
+    e.preventDefault();
+    const c = cleanCode(inp.value); if (c.length !== 6){ err.textContent = t("jdBad"); inp.focus(); return; }
+    if (!ACC.me){
+      if (!ACC.google){ err.textContent = t("jdNoGoogle"); return; }
+      location.href = "/api/auth?a=google&next=" + encodeURIComponent("/?join=" + c); return;
+    }
+    go.disabled = true; const ok = await joinClass(c); go.disabled = false;
+    if (ok) d.close(); else inp.select();
+  };
+  if (!d.open) d.showModal(); inp.focus();
 }
 async function joinClass(code){
   if (!ACC.me){ toast(t("asJoinLogin")); return false; }
@@ -304,7 +327,7 @@ document.addEventListener("jbl:auth", async () => {
   if (!ACC.me) leaveAssignment();
   // link mời /?join=MÃ: đăng nhập xong thì tự vào lớp
   if (AS.join){
-    if (!ACC.me){ toast(t("asJoinLogin")); return; }
+    if (!ACC.me){ openJoin(AS.join); return; }   // link mời mà chưa đăng nhập: hiện hộp để đăng nhập rồi vào lớp
     const code = AS.join; AS.join = null;
     const sp = new URLSearchParams(location.search); sp.delete("join"); history.replaceState(null, "", location.pathname + (sp.toString() ? "?" + sp : ""));
     await joinClass(code);

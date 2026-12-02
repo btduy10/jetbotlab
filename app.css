@@ -652,4 +652,25 @@ input[type=file]{display:none}
   .hintbox,.critbox .pass,.aiw-btns button:active,.aiw-pose button:active,.md .say:not(.spot):active,.fm-path button:active,.mats .mat:active{transform:none!important}
 }
 .cells[inert]{opacity:.6}
+.userbox .ubtn.join{border-color:color-mix(in srgb, var(--accent) 55%, var(--line));color:var(--accent-ink)}
+@media (hover:hover) and (pointer:fine){ .userbox .ubtn.join:hover{background:var(--accent-soft)} }
+/* hộp Vào lớp */
+.joindlg{width:min(380px, calc(100vw - 32px));padding:0;border:1px solid var(--line);border-radius:var(--r-l);background:var(--panel);color:var(--fg);box-shadow:var(--sh-2);transition:opacity var(--t-pop) var(--ease-out),transform var(--t-pop) var(--ease-out)}
+@starting-style{.joindlg[open]{opacity:0;transform:scale(.97)}}
+.joindlg::backdrop{background:rgb(10 14 12 / .35)}
+.joindlg form{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:18px}
+.joindlg h2{margin:0;font-size:17px}
+.jd-hint{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
+#joinDlgCode{width:100%;min-width:0;font:700 24px var(--f-code);letter-spacing:.3em;text-align:center;text-transform:uppercase;padding:10px;border:1px solid var(--line-strong);border-radius:var(--r);background:var(--panel-2);color:var(--fg)}
+#joinDlgCode::placeholder{font:400 14px var(--f-ui);letter-spacing:0;text-transform:none;color:var(--faint)}
+.jd-err{margin:0;min-height:1.2em;color:var(--err);font-size:12.5px}
+.jd-act{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.jd-go{flex:1 1 auto;max-width:100%;white-space:normal}
+.jd-act button{min-height:38px;padding:0 14px;border-radius:var(--r);font-weight:600;transition:background-color var(--t-color) ease,transform var(--t-press) var(--ease-out)}
+.jd-cancel{border:1px solid var(--line);background:var(--panel);color:var(--fg)}
+.jd-go{border:0;background:var(--accent);color:var(--on-accent)}
+.jd-act button:not(:disabled):active{transform:scale(.97)}
+.jd-go:disabled{opacity:.6}
+@media (hover:hover) and (pointer:fine){ .jd-go:hover{background:var(--accent-hover)} .jd-cancel:hover{background:var(--panel-2)} }
+@media (prefers-reduced-motion:reduce){ .joindlg{transform:none!important} }
 .asbar.adopt{order:97;background:var(--note-bg);border-color:var(--note-line);color:var(--note-ink)}
