@@ -76,7 +76,6 @@
           <textarea name="text" rows="4" placeholder="a@gmail.com, Nguyễn Văn A&#10;b@gmail.com, Trần Thị B" required></textarea></label>
         <div class="actions"><button class="btn primary" type="submit">+ Thêm vào lớp</button><span class="muted" id="memberCount"></span></div>
       </form>
-      <p class="a-hint">Cách nhanh nhất: gửi <b>link mời</b> (hoặc mã lớp) ở trên cho học sinh, em đăng nhập Google là vào lớp. Học sinh có email trong danh sách dán ở đây cũng tự vào lớp khi đăng nhập. Cột <b>Nhóm</b> dùng để chia nhóm luân phiên robot thật.</p>
       <div id="memberList"></div>
     </div>
     <div class="subpane" data-sub="assign" hidden>
@@ -102,12 +101,11 @@
         <label class="wide">Tệp chia sẻ cho học sinh (code .py/.ipynb, mô hình AI .pth, ảnh, PDF, .zip… tối đa 500 MB mỗi tệp)
           <input type="file" name="files" multiple required></label>
         <label>Gắn với bài được giao <small class="muted">(tuỳ chọn)</small><select name="assignment" id="mtAssign"><option value="">— Dùng chung cho cả lớp —</option></select></label>
-        <label>Nhóm <small class="muted">(tuỳ chọn, tạo thư mục con trong Drive để dễ quản lý)</small><input name="group" maxlength="100" list="mtGroups" placeholder="VD: Tuần 3, Camera…"><datalist id="mtGroups"></datalist></label>
+        <label>Nhóm <small class="muted">(tuỳ chọn)</small><input name="group" maxlength="100" list="mtGroups" placeholder="VD: Tuần 3, Camera…"><datalist id="mtGroups"></datalist></label>
         <label>Ghi chú<input name="note" maxlength="500" placeholder="VD: Chép vào thư mục Notebooks trên JetBot"></label>
-        <div class="wide actions"><button class="btn primary" type="submit" id="mtSubmit">Tải lên &amp; chia sẻ</button><span class="msg" id="mtMsg"></span></div>
+        <div class="wide actions"><button class="btn primary" type="submit" id="mtSubmit">Tải lên &amp; chia sẻ</button> <small class="muted">Ai có link đều tải được.</small><span class="msg" id="mtMsg"></span></div>
         <div class="wide" id="mtProgress"></div>
       </form>
-      <p class="a-hint">Tệp lưu trong Google Drive của bạn (<i>JetBot Lab / Lớp / Tài liệu</i>) và được mở quyền <b>ai có link đều tải được</b> để học sinh bấm tải về máy, chép sang robot thật. Đừng tải lên tài liệu riêng tư.</p>
       <div id="mtList"></div>
     </div>
     <div class="subpane" data-sub="news" hidden>
@@ -121,7 +119,6 @@
     <div class="subpane" data-sub="live" hidden>
       <div class="card">
         <b>Tiết học trên lớp</b>
-        <p class="a-hint">Cả lớp làm trên lab ảo; các nhóm lần lượt kiểm chứng trên robot thật theo đồng hồ. Học sinh thấy ngay nhóm nào đang tới lượt.</p>
         <div class="grid2">
           <label>Thứ tự nhóm (cách nhau bằng dấu phẩy)<input id="lvGroups" maxlength="400" placeholder="Nhóm 1, Nhóm 2, Nhóm 3"></label>
           <label>Số phút mỗi nhóm ở robot thật<input id="lvMinutes" type="number" min="1" max="120" value="10"></label>
@@ -135,13 +132,12 @@
 
   <section id="vShared" hidden>
     <div class="a-bar"><h1>Tài liệu chung</h1></div>
-    <p class="a-hint">Tệp dùng chung cho <b>mọi lớp</b> và cả người <b>chưa đăng nhập</b>: hiện ở đầu mục <b>Bài mẫu</b> trên trang học. Tệp lưu trong Google Drive của bạn (<i>JetBot Lab / Tài liệu chung</i>), ai có link đều tải được.</p>
     <div class="gcbox drivebox" id="shDrive"></div>
     <form id="fShared" class="card grid2">
       <label class="wide">Tệp (code .py/.ipynb, mô hình AI .pth, hướng dẫn PDF, .zip… tối đa 500 MB mỗi tệp)<input type="file" name="files" multiple required></label>
-      <label>Nhóm <small class="muted">(tuỳ chọn, tạo thư mục con trong Drive để dễ quản lý)</small><input name="group" maxlength="100" list="shGroups" placeholder="VD: Tuần 3, Camera…"><datalist id="shGroups"></datalist></label>
+      <label>Nhóm <small class="muted">(tuỳ chọn)</small><input name="group" maxlength="100" list="shGroups" placeholder="VD: Tuần 3, Camera…"><datalist id="shGroups"></datalist></label>
       <label>Ghi chú<input name="note" maxlength="500" placeholder="VD: Thư viện jetbot cho robot thật"></label>
-      <div class="wide actions"><button class="btn primary" type="submit" id="shSubmit">Tải lên &amp; chia sẻ</button></div>
+      <div class="wide actions"><button class="btn primary" type="submit" id="shSubmit">Tải lên &amp; chia sẻ</button> <small class="muted">Ai có link đều tải được.</small></div>
       <div class="wide" id="shProgress"></div>
     </form>
     <div id="shList"></div>
@@ -149,31 +145,26 @@
 
   <section id="vTeachers" hidden>
     <div class="a-bar"><h1>Giáo viên</h1></div>
-    <p class="a-hint">Thêm Gmail của giáo viên để cấp quyền soạn bài, tạo lớp và chấm bài. Admin là các email trong biến <code>ADMIN_EMAILS</code>.</p>
     <form id="fTeacher" class="addrow-f">
       <input name="email" type="email" placeholder="giaovien@gmail.com" required aria-label="Email giáo viên">
       <button class="btn primary" type="submit">+ Cấp quyền giáo viên</button>
     </form>
     <div id="teacherList" class="list"></div>
     <h2 class="sec">Google Drive của giáo viên</h2>
-    <p class="a-hint">Ảnh học sinh nộp được lưu trong Drive của giáo viên chủ lớp. Thư mục gốc của mỗi giáo viên tự chia sẻ quyền xem cho email admin.</p>
     <div id="driveOverview"></div>
     <div class="card dbcard">
       <b>Cơ sở dữ liệu</b>
-      <p class="a-hint">Bấm sau lần cấu hình đầu tiên và mỗi khi cập nhật phiên bản có thay đổi CSDL. Chạy lại nhiều lần không mất dữ liệu.</p>
-      <button class="btn" id="bMigrate">Khởi tạo / cập nhật CSDL</button> <span class="msg" id="dbMsg"></span>
+      <button class="btn" id="bMigrate" title="Chạy sau khi cập nhật phiên bản có thay đổi CSDL. Chạy lại nhiều lần không mất dữ liệu.">Khởi tạo / cập nhật CSDL</button> <span class="msg" id="dbMsg"></span>
     </div>
   </section>
 
   <section id="vLessons" hidden>
     <div class="a-bar"><h1>Bài học</h1><button class="btn primary" id="bNewLesson">+ Thêm bài học</button></div>
-    <p class="a-hint">Bài học thêm ở đây hiện ở đầu danh sách <b>Bài mẫu</b> của trang học, không cần sửa mã nguồn. Kéo thứ tự bằng nút ↑ ↓.</p>
     <div id="lessonList" class="list"></div>
   </section>
 
   <section id="vMaps" hidden>
     <div class="a-bar"><h1>Sa bàn</h1><button class="btn primary" id="bNewMap">+ Thêm sa bàn</button></div>
-    <p class="a-hint">Tải ảnh mặt sa bàn, nhập kích thước thật rồi đặt điểm xuất phát, vật cản và ô màu bằng chuột. Camera của robot đọc màu trực tiếp trên ảnh để dò line.</p>
     <div id="mapList" class="list"></div>
   </section>
 
