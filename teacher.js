@@ -211,7 +211,11 @@ function checkAssign(){
   else if (op && due <= op) err.due_at = "Hạn nộp phải sau ngày mở";
   for (const el of f.querySelectorAll(".f-err")){ const k = el.dataset.err; el.textContent = err[k] || ""; el.parentElement.classList.toggle("invalid", !!err[k]); }
   const n = Object.keys(err).length;
-  $("#asSubmit").disabled = n > 0; $("#asMissing").textContent = n ? `Còn ${n} mục chưa hợp lệ` : "";
+  // ghi rõ ô nào sai; bấm tên ô để tới ngay ô đó (ô có thể nằm khuất phía trên)
+  const NAME = { lesson: "Bài học", week: "Tuần", period: "Tiết học", due_at: "Hạn nộp" };
+  $("#asSubmit").disabled = n > 0;
+  $("#asMissing").innerHTML = n ? "Cần sửa: " + Object.keys(err).map(k => `<button type="button" class="linkbtn danger" data-go="${k}">${NAME[k] || k}</button>`).join(", ") : "";
+  for (const b of $("#asMissing").querySelectorAll("[data-go]")) b.onclick = () => { const el = f.elements[b.dataset.go]; el.scrollIntoView({ block: "center" }); el.focus(); };
   return n === 0;
 }
 for (const ev of ["input", "change"]) $("#fAssign").addEventListener(ev, checkAssign);
