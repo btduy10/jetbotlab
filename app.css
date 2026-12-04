@@ -676,3 +676,11 @@ input[type=file]{display:none}
 @media (hover:hover) and (pointer:fine){ .jd-go:hover{background:var(--accent-hover)} .jd-cancel:hover{background:var(--panel-2)} }
 @media (prefers-reduced-motion:reduce){ .joindlg{transform:none!important} }
 .asbar.adopt{order:97;background:var(--note-bg);border-color:var(--note-line);color:var(--note-ink)}
+/* trang chấm: ô học sinh chưa chạy / chạy bị lỗi (theo lần lưu cuối) */
+.cell.rv-no .ed,.cell.rv-err .ed{border-left-width:3px}
+.cell.rv-no .ed{border-left-color:var(--warn)}
+.cell.rv-err .ed{border-left-color:var(--err)}
+.cell.rv-no .gut::after,.cell.rv-err .gut::after{font:600 10px var(--f-ui);white-space:nowrap;padding:1px 4px;border-radius:var(--r-s)}
+.cell.rv-no .gut::after{content:"chưa chạy";color:var(--warn);background:color-mix(in srgb, var(--warn) 12%, transparent)}
+.cell.rv-err .gut::after{content:"lỗi";color:var(--err);background:var(--err-bg)}
+

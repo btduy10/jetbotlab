@@ -782,7 +782,7 @@ function makeCell(type, src, att, meta){
  c.gut = el.querySelector(".gut .pr"); el._cell = c; bindGrip(c, el.querySelector(".grip"));
   c.md = el.querySelector(".md"); c.errbar = el.querySelector(".errbar");
   c.ta.value = c.src;
-  c.ta.addEventListener("input", () => { c.src = c.ta.value; paint(c); if (c.errLine){ c.errLine = 0; c.errbar.hidden = true; } save(); });
+  c.ta.addEventListener("input", () => { c.src = c.ta.value; c.ran = ""; paint(c); if (c.errLine){ c.errLine = 0; c.errbar.hidden = true; } save(); });
   c.ta.addEventListener("keydown", e => onKey(e, c));
   c.ta.addEventListener("focus", () => setActive(c));
   el.addEventListener("mousedown", e => {
@@ -1133,18 +1133,19 @@ async function pump(){
   const tk = RUN.token();
   c.state = "running"; c.out.innerHTML = ""; c.errLine = 0; c.errbar.hidden = true; gutter(c);
   followCell(c);
-  let ok = true;
+  let ok = true, stopped = false;
   try {
     if (window.PF) await PF.preload(c.src);
     const mod = await RUN.exec(() => window.PF ? PF.runMain(PF.preprocess(c.src)) : Sk.importMainWithBody("<stdin>", false, c.src, true), null, tk);
     keepGlobals(mod);
   } catch (e) {
     ok = false;
-    if (!RUN.isStop(e)) RUNM.err = true;
+    if (!RUN.isStop(e)) RUNM.err = true; else stopped = true;
     try { keepGlobals(Sk.sysmodules.mp$subscript(new Sk.builtin.str("__main__"))); } catch (x) {}
     SIM.setMotors(0, 0);
     outError(c, e);
   }
+  c.ran = ok ? "ok" : stopped ? "" : "err";   // ô đã chạy được với code hiện tại (giáo viên xem ở bảng Tiến độ)
   c.count = ++K.count; c.state = ""; gutter(c); K.cur = null;
   if (!ok){ K.queue.forEach(q => { q.state = ""; gutter(q); }); K.queue = []; }
   pump();

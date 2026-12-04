@@ -241,7 +241,7 @@ ACTIONS.my = { GET: async (req, res) => {
 const listAttachments = async sid => (await q("SELECT id, name, size, link, created_at FROM attachments WHERE submission_id = $1 ORDER BY id", [sid])).map(a => ({ ...a, id: N(a.id) }));
 ACTIONS.sub = { GET: async (req, res) => {
   const u = await needUser(req), id = intId(query(req).get("assignment")), a = await myAssignment(u, id);
-  const s = await q(`SELECT s.id, s.notebook, s.status, s.completed, s.runs_count, s.submitted_at, g.returned_at,
+  const s = await q(`SELECT s.id, s.notebook, s.cell_runs, s.status, s.completed, s.runs_count, s.submitted_at, g.returned_at,
       CASE WHEN g.returned_at IS NOT NULL THEN g.total END AS total, CASE WHEN g.returned_at IS NOT NULL THEN g.comment END AS comment
     FROM submissions s LEFT JOIN grades g ON g.submission_id = s.id WHERE s.assignment_id = $1 AND s.user_id = $2`, [id, u.id]);
   const D = require("./_drive");
@@ -249,20 +249,27 @@ ACTIONS.sub = { GET: async (req, res) => {
       class_name: a.class_name, instructions: a.instructions, need_photo: a.need_photo, photos: await D.hasDrive(N(a.teacher_id)) },
     submission: s[0] ? { ...s[0], id: N(s[0].id), runs_count: N(s[0].runs_count), total: N(s[0].total), attachments: await listAttachments(N(s[0].id)) } : null });
 } };
-async function upsertSubmission(u, id, notebook, submit){
+// Trạng thái chạy của từng ô (máy học sinh gửi kèm): chỉ nhận "ok" / "err" / "" cho ô code; đếm theo notebook đã làm sạch.
+function cleanCellRuns(ran, nb){
+  if (!Array.isArray(ran)) return null;
+  const list = nb.map((c, i) => c[0] === "code" && (ran[i] === "ok" || ran[i] === "err") ? ran[i] : "");
+  const code = nb.filter(c => c[0] === "code").length;
+  return { list, ok: list.filter(x => x === "ok").length, err: list.filter(x => x === "err").length, total: code };
+}
+async function upsertSubmission(u, id, notebook, submit, ran){
   await myAssignment(u, id);
-  const nb = cleanNotebook(notebook);
-  const r = await q(`INSERT INTO submissions (assignment_id, user_id, notebook, status, submitted_at, last_at)
-      VALUES ($1, $2, $3, CASE WHEN $4 THEN 'submitted' ELSE 'started' END, CASE WHEN $4 THEN now() END, now())
-    ON CONFLICT (assignment_id, user_id) DO UPDATE SET notebook = EXCLUDED.notebook, last_at = now(),
+  const nb = cleanNotebook(notebook), runs = cleanCellRuns(ran, nb);
+  const r = await q(`INSERT INTO submissions (assignment_id, user_id, notebook, status, submitted_at, last_at, cell_runs)
+      VALUES ($1, $2, $3, CASE WHEN $4 THEN 'submitted' ELSE 'started' END, CASE WHEN $4 THEN now() END, now(), $5)
+    ON CONFLICT (assignment_id, user_id) DO UPDATE SET notebook = EXCLUDED.notebook, last_at = now(), cell_runs = COALESCE(EXCLUDED.cell_runs, submissions.cell_runs),
       status = CASE WHEN $4 THEN 'submitted' ELSE submissions.status END,
       submitted_at = CASE WHEN $4 THEN now() ELSE submissions.submitted_at END
-    RETURNING id, status, submitted_at`, [id, u.id, JSON.stringify(nb), !!submit]);
+    RETURNING id, status, submitted_at`, [id, u.id, JSON.stringify(nb), !!submit, runs && JSON.stringify(runs)]);
   return { ...r[0], id: N(r[0].id) };
 }
 ACTIONS.save = { POST: async (req, res) => {
   const u = await needUser(req), b = await readJsonBody(req, 600000);
-  send(res, 200, { ok: true, submission: await upsertSubmission(u, intId(b.assignment), b.notebook, false) });
+  send(res, 200, { ok: true, submission: await upsertSubmission(u, intId(b.assignment), b.notebook, false, b.ran) });
 } };
 ACTIONS.submit = { POST: async (req, res) => {
   const u = await needUser(req), b = await readJsonBody(req, 600000), id = intId(b.assignment), a = await myAssignment(u, id);
@@ -270,7 +277,7 @@ ACTIONS.submit = { POST: async (req, res) => {
     const n = await q("SELECT count(*) AS n FROM attachments t JOIN submissions s ON s.id = t.submission_id WHERE s.assignment_id = $1 AND s.user_id = $2", [id, u.id]);
     if (!N(n[0].n)) throw new HttpError(400, "Bài này cần nộp kèm ít nhất 1 ảnh (bấm “Thêm ảnh”)");
   }
-  send(res, 200, { ok: true, submission: await upsertSubmission(u, id, b.notebook, true) });
+  send(res, 200, { ok: true, submission: await upsertSubmission(u, id, b.notebook, true, b.ran) });
 } };
 
 // ---------- tiến độ: lượt chạy, thời gian làm bài ----------
@@ -315,11 +322,11 @@ ACTIONS.progress = { GET: async (req, res) => {
     LEFT JOIN users u ON u.id = m.user_id WHERE m.class_id = $1 ORDER BY m.group_name, m.name, m.email`, [id]))
     .map(r => ({ email: r.email, name: r.name || r.account_name || "", group: r.group_name, joined: r.user_id !== null }));
   const subs = await q(`SELECT s.id, s.assignment_id, m.email, s.status, s.completed, s.runs_count, s.active_seconds, s.best, s.robot_verified,
-      s.first_at, s.last_at, s.submitted_at, g.total, g.scores, g.comment, g.returned_at,
+      s.first_at, s.last_at, s.submitted_at, g.total, g.scores, g.comment, g.returned_at, s.cell_runs->'ok' AS cells_ok, s.cell_runs->'err' AS cells_err, s.cell_runs->'total' AS cells_total,
       (SELECT count(*) FROM attachments t WHERE t.submission_id = s.id) AS photos
     FROM submissions s JOIN assignments a ON a.id = s.assignment_id JOIN class_members m ON m.class_id = a.class_id AND m.user_id = s.user_id
     LEFT JOIN grades g ON g.submission_id = s.id WHERE a.class_id = $1`, [id]);
-  send(res, 200, { assignments, members, subs: subs.map(s => ({ ...s, id: N(s.id), assignment_id: N(s.assignment_id), runs_count: N(s.runs_count), active_seconds: N(s.active_seconds), total: N(s.total), photos: N(s.photos) })) });
+  send(res, 200, { assignments, members, subs: subs.map(s => ({ ...s, id: N(s.id), assignment_id: N(s.assignment_id), runs_count: N(s.runs_count), active_seconds: N(s.active_seconds), total: N(s.total), photos: N(s.photos), cells_ok: N(s.cells_ok), cells_err: N(s.cells_err), cells_total: N(s.cells_total) })) });
 } };
 
 // ---------- xem bài làm và chấm ----------
@@ -337,7 +344,7 @@ ACTIONS.review = { GET: async (req, res) => {
   send(res, 200, { submission: { id: sid, assignment_id: N(s.assignment_id), lesson_id: s.lesson_id, title: s.title, due_at: s.due_at, class_id: N(s.class_id),
     student: { email: s.email, name: s.member_name || s.account_name || "" }, notebook: s.notebook, status: s.status, completed: s.completed,
     runs_count: N(s.runs_count), active_seconds: N(s.active_seconds), best: s.best, submitted_at: s.submitted_at, first_at: s.first_at, last_at: s.last_at,
-    robot_verified: s.robot_verified, need_photo: s.need_photo, attachments: await listAttachments(sid) }, runs, grade: g[0] ? { ...g[0], total: N(g[0].total) } : null });
+    robot_verified: s.robot_verified, need_photo: s.need_photo, cell_runs: s.cell_runs, attachments: await listAttachments(sid) }, runs, grade: g[0] ? { ...g[0], total: N(g[0].total) } : null });
 } };
 // Điểm 3 tiêu chí, mỗi tiêu chí 0–4 (bước 0.5) → tổng thang 10
 function cleanScores(sc){

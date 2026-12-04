@@ -313,6 +313,31 @@ test("trang Giáo viên: ô Mở từ mặc định là lúc này", async () => 
   const v = await page.inputValue("#fAssign [name=open_at]"); assert.ok(v, "trống");
   assert.ok(Math.abs(new Date(v) - Date.now()) < 3 * 60e3, v);
 });
+test("giáo viên thấy học sinh đã chạy bao nhiêu ô code; trang chấm đánh dấu ô chưa chạy / lỗi", async () => {
+  const gv = client(S.base), C = "/api/class?a="; await gv.login("gvc@test.local", "teacher");
+  const cid = (await gv.post(C + "classes", { name: "Lop C" })).body.id, code = (await gv.get(C + "classes")).body.classes.find(c => c.id === cid).join_code;
+  const aid = (await gv.post(C + "assignments", { class: cid, lesson: "l1", title: "Bai C", week: "1", period: "1", due_at: "2099-01-01T00:00:00Z" })).body.id;
+  await login(page, "hsc@test.local"); await page.evaluate(c => joinClass(c), code);
+  await page.evaluate(id => openAssignment(id), aid); await page.waitForFunction(() => AS.cur);
+  const n = await page.evaluate(async () => {
+    const codes = CELLS.filter(c => c.type === "code");
+    codes[0].src = codes[0].ta.value = "print('mot')"; codes[1].src = codes[1].ta.value = "1/0"; codes[2].src = codes[2].ta.value = "print('ba')";
+    for (const c of codes.slice(0, 3)){ runCells([c]); await until(() => !K.running && c.count); }
+    codes[2].ta.value = "print('ba da sua')"; codes[2].ta.dispatchEvent(new Event("input", { bubbles: true }));   // sửa sau khi chạy → tính là chưa chạy
+    await saveAssignment(false); return codes.length;
+  });
+  const s = (await gv.get(C + "progress&class=" + cid)).body.subs.find(x => x.assignment_id === aid);
+  assert.deepEqual([s.cells_ok, s.cells_err, s.cells_total], [1, 1, n]);
+  const tctx = await B.newContext(); await tctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); const page2 = await tctx.newPage();   // giáo viên: phiên đăng nhập riêng
+  await page2.goto(S.base + "/"); await page2.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvc@test.local", name: "gv", role: "teacher" }) }));
+  await page2.goto(S.base + "/?review=" + s.id); await page2.waitForSelector(".cell.rv-err", { timeout: 40000 });
+  const marks = await page2.evaluate(() => CELLS.filter(c => c.type === "code").slice(0, 3).map(c => ["rv-ok", "rv-err", "rv-no"].find(k => c.el.classList.contains(k))));
+  assert.deepEqual(marks, ["rv-ok", "rv-err", "rv-no"]);
+  await tctx.close();
+  await page.reload(); await page.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns && KHO.ns !== "guest");
+  await page.evaluate(id => openAssignment(id), aid); await page.waitForFunction(() => AS.cur);
+  assert.deepEqual(await page.evaluate(() => CELLS.filter(c => c.type === "code").slice(0, 3).map(c => c.ran || "")), ["ok", "err", ""]);   // mở lại bài: giữ trạng thái
+});
 test("giáo viên không thấy nút Vào lớp", async () => {
   await page.evaluate(async () => { await fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvz@test.local", name: "gv", role: "teacher" }) }); await loadMe(); });
   assert.equal(await page.isVisible("#bJoin"), false);

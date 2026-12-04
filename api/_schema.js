@@ -144,5 +144,7 @@ module.exports = [
   // nhóm/thư mục con do giáo viên tự đặt tên khi tải tài liệu lên, để dễ quản lý
   `ALTER TABLE materials ADD COLUMN IF NOT EXISTS group_name TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE classes ADD COLUMN IF NOT EXISTS material_groups JSONB NOT NULL DEFAULT '{}'::jsonb`,
-  `ALTER TABLE teacher_drive ADD COLUMN IF NOT EXISTS public_material_groups JSONB NOT NULL DEFAULT '{}'::jsonb`
+  `ALTER TABLE teacher_drive ADD COLUMN IF NOT EXISTS public_material_groups JSONB NOT NULL DEFAULT '{}'::jsonb`,
+  // ô code đã chạy với code hiện tại: { list: ["ok"|"err"|""…] theo thứ tự ô, ok, err, total (số ô code) }
+  `ALTER TABLE submissions ADD COLUMN IF NOT EXISTS cell_runs JSONB`
 ];

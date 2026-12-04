@@ -117,6 +117,7 @@ h3.wk{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--a
 .tbl.prog td.pc a{display:block;color:inherit;text-decoration:none;border-radius:var(--r-s);padding:3px 2px}
 .tbl.prog td.pc a:hover{background:var(--panel-2);outline:1px solid var(--accent)}
 .tbl.prog td.pc .ic{font-size:15px;font-weight:700;margin-right:4px}
+.tbl.prog td.pc .cells.part{color:var(--warn);font-weight:600}
 .tbl.prog td.pc b{font-size:13px}
 .tbl.prog td.none{color:var(--faint)}
 .tbl.prog td.wip .ic{color:var(--warn)}

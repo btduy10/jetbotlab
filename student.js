@@ -81,6 +81,8 @@ async function offerAdopt(){
 const AS = { list: [], news: [], classes: [], join: new URLSearchParams(location.search).get("join"), uploading: false, cur: null, lastSaved: "", saveT: 0, savedAt: null, saving: false, failed: false, deep: new URLSearchParams(location.search).get("assignment") };
 const fmtWhen = d => new Date(d).toLocaleString(LANG === "en" ? "en-GB" : "vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const nbNow = () => CELLS.map(c => c.meta ? [c.type, c.src, null, c.meta] : [c.type, c.src]);
+const ranNow = () => CELLS.map(c => c.type === "code" ? c.ran || "" : "");
+const asKey = () => JSON.stringify([nbNow(), ranNow()]);   // tự lưu khi code hoặc trạng thái chạy thay đổi
 function asState(a){
   if (a.status === "submitted") return a.due_at && a.submitted_at && new Date(a.submitted_at) > new Date(a.due_at) ? ["late", t("asSubmitted") + " · " + t("asOverdue")] : ["sub", t("asSubmitted")];
   if (a.due_at && new Date(a.due_at) < new Date()) return ["late", t("asOverdue")];
@@ -161,7 +163,9 @@ async function openAssignment(id){
   AS.cur = { id: a.id, lesson: a.lesson_id, title: a.title || (L ? lessonIn(L, LANG).title : a.lesson_id), cls: a.class_name, due: a.due_at,
     instructions: a.instructions || "", needPhoto: !!a.need_photo, photosOn: !!a.photos, photos: s ? s.attachments || [] : [], returned: !!(s && s.returned_at),
     status: s ? s.status : null, submitted_at: s ? s.submitted_at : null, completed: s ? s.completed : false, total: s ? s.total : null, comment: s ? s.comment : "" };
-  AS.lastSaved = JSON.stringify(nbNow()); AS.savedAt = null; AS.failed = false;
+  const runs = s && s.cell_runs && Array.isArray(s.cell_runs.list) && cells && cells.length ? s.cell_runs.list : null;
+  if (runs) CELLS.forEach((c, i) => { if (c.type === "code") c.ran = runs[i] || ""; });
+  AS.lastSaved = asKey(); AS.savedAt = null; AS.failed = false;
   renderAsBar(); closeDrawer();   // mở bài xong thì đóng ngăn để làm bài
 }
 function leaveAssignment(){ clearTimeout(AS.saveT); AS.cur = null; renderAsBar(); }
@@ -222,18 +226,18 @@ async function delPhoto(id){
 async function saveAssignment(final){
   const a = AS.cur; if (!a) return;
   clearTimeout(AS.saveT);
-  const nb = nbNow(), js = JSON.stringify(nb);
+  const nb = nbNow(), ran = ranNow(), js = asKey();
   if (!final && js === AS.lastSaved) return;
   AS.saving = true; renderAsBar();
   try {
-    const j = await api("/api/class?a=" + (final ? "submit" : "save"), { method: "POST", body: JSON.stringify({ assignment: a.id, notebook: nb }) });
+    const j = await api("/api/class?a=" + (final ? "submit" : "save"), { method: "POST", body: JSON.stringify({ assignment: a.id, notebook: nb, ran }) });
     AS.lastSaved = js; AS.failed = false; AS.savedAt = new Date().toLocaleTimeString(LANG === "en" ? "en-GB" : "vi-VN", { hour: "2-digit", minute: "2-digit" });
     if (AS.cur === a){ a.status = j.submission.status; a.submitted_at = j.submission.submitted_at; }
     if (final){ loadAssignments(); toast(t("asSubmittedToast")); }
   } catch (e){ AS.failed = !final; if (final) toast(e.message); else AS.saveT = setTimeout(() => saveAssignment(false), 30000); }
   AS.saving = false; renderAsBar();
 }
-const flushAssignment = () => AS.cur && JSON.stringify(nbNow()) !== AS.lastSaved ? saveAssignment(false) : Promise.resolve();
+const flushAssignment = () => AS.cur && asKey() !== AS.lastSaved ? saveAssignment(false) : Promise.resolve();
 document.addEventListener("jbl:save", () => {
   if (RV.d && (!CUR_LESSON || CUR_LESSON.id !== RV.d.submission.lesson_id)){ RV.d = null; $("#asBar").classList.remove("review"); renderAsBar(); }
   if (!AS.cur) return;
@@ -244,8 +248,8 @@ document.addEventListener("jbl:run", () => { if (AS.cur) saveAssignment(false); 
 // đóng tab / chuyển tab: gửi nốt bản đang sửa
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "hidden" || !AS.cur) return;
-  const nb = nbNow(), js = JSON.stringify(nb); if (js === AS.lastSaved || js.length > 60000) return;
-  fetch("/api/class?a=save", { method: "POST", keepalive: true, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assignment: AS.cur.id, notebook: nb }) }).then(() => { AS.lastSaved = js; }).catch(() => {});
+  const nb = nbNow(), js = asKey(); if (js === AS.lastSaved || js.length > 60000) return;
+  fetch("/api/class?a=save", { method: "POST", keepalive: true, credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ assignment: AS.cur.id, notebook: nb, ran: ranNow() }) }).then(() => { AS.lastSaved = js; }).catch(() => {});
 });
 /* ---------- tiến độ: gửi lượt chạy + thời gian làm bài ---------- */
 let lastAct = Date.now();
@@ -320,7 +324,11 @@ async function openReview(){
   await REMOTE_READY;
   const cells = j.submission.notebook ? sanitizeCells(j.submission.notebook) : null;
   if (!openLesson(j.submission.lesson_id, cells && cells.length ? cells : null)) return toast(t("asNoLesson"));
-  RV.d = j; renderReview();
+  RV.d = j; renderReview(); markReviewRuns(j.submission.cell_runs);
+}
+function markReviewRuns(r){
+  const list = r && Array.isArray(r.list) ? r.list : null;
+  CELLS.forEach((c, i) => { c.el.classList.remove("rv-ok", "rv-no", "rv-err"); if (list && c.type === "code" && c.src.trim()) c.el.classList.add(list[i] === "ok" ? "rv-ok" : list[i] === "err" ? "rv-err" : "rv-no"); });
 }
 
 document.addEventListener("jbl:leave", () => { leaveAssignment(); });
