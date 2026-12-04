@@ -199,3 +199,5 @@ label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:
 /* xếp loại ở bảng Tiến độ (bài thường); bài kiểm tra vẫn hiện điểm số */
 .tbl.prog td.pc b.rt{font-size:12px;white-space:nowrap}
 .tbl.prog td.pc b.rt-C{color:var(--err)}
+/* cột số thứ tự */
+.tbl th.stt,.tbl td.stt{width:40px;text-align:right;padding-inline:6px 10px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
