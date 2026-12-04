@@ -162,7 +162,7 @@ async function openAssignment(id){
     instructions: a.instructions || "", needPhoto: !!a.need_photo, photosOn: !!a.photos, photos: s ? s.attachments || [] : [], returned: !!(s && s.returned_at),
     status: s ? s.status : null, submitted_at: s ? s.submitted_at : null, completed: s ? s.completed : false, total: s ? s.total : null, comment: s ? s.comment : "" };
   AS.lastSaved = JSON.stringify(nbNow()); AS.savedAt = null; AS.failed = false;
-  renderAsBar(); if (innerWidth < 900) closeDrawer();
+  renderAsBar(); closeDrawer();   // mở bài xong thì đóng ngăn để làm bài
 }
 function leaveAssignment(){ clearTimeout(AS.saveT); AS.cur = null; renderAsBar(); }
 const photoUrl = id => "/api/file?a=view&id=" + id;

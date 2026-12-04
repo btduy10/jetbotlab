@@ -185,7 +185,10 @@ function fillLessonSelect(){
   sel.innerHTML = (custom ? `<optgroup label="Bài của giáo viên">${custom}</optgroup>` : "") + `<optgroup label="Bài có sẵn">${BUILTIN_LESSONS.map(([id, t]) => `<option value="${id}">${esc(t)}</option>`).join("")}</optgroup>`;
   if (cur) sel.value = cur;
 }
+// Ngày mở mặc định là lúc này (giáo viên sửa nếu muốn mở muộn hơn)
+function defaultOpenAt(force){ const f = $("#fAssign"); if (force || !f.elements.open_at.value) f.elements.open_at.value = toLocalInput(new Date()); }
 async function loadAssignments(){
+  defaultOpenAt(false);
   fillLessonSelect(); checkAssign();
   const el = $("#assignList");
   try {
@@ -224,7 +227,7 @@ $("#fAssign").addEventListener("submit", async e => {
   const body = { class: TC.cls.id, lesson: v("lesson"), title: v("title") || lessonTitle(v("lesson")), week: v("week"), period: v("period"),
     instructions: v("instructions"), need_photo: f.elements.need_photo.checked, open_at: fromLocalInput(v("open_at")), due_at: fromLocalInput(v("due_at")) };
   try { await api("/api/class?a=assignments", { method: "POST", body: JSON.stringify(body) }); toast("Đã giao bài");
-    f.elements.title.value = ""; f.elements.instructions.value = ""; delete f.elements.title.dataset.touched; loadAssignments(); if (window.afterAssign) afterAssign(); }
+    f.elements.title.value = ""; f.elements.instructions.value = ""; defaultOpenAt(true); delete f.elements.title.dataset.touched; loadAssignments(); if (window.afterAssign) afterAssign(); }
   catch (x){ toast(x.message); }
 });
 $("#assignList").addEventListener("click", async e => {

@@ -296,6 +296,23 @@ test("đã vào lớp thì góc trên hiện tên lớp thay cho nút Vào lớp
   await page.evaluate(() => { closeDrawer(); document.querySelector("#bMyClass").click(); }); assert.equal(await page.evaluate(() => DRAWER), "as");
   await page.reload(); await page.waitForSelector("#bMyClass", { timeout: 30000 });
 });
+test("bấm một bài được giao: mở bài và đóng ngăn", async () => {
+  const gv = client(S.base), C = "/api/class?a="; await gv.login("gvd@test.local", "teacher");
+  const cid = (await gv.post(C + "classes", { name: "Lop D" })).body.id, code = (await gv.get(C + "classes")).body.classes.find(c => c.id === cid).join_code;
+  await gv.post(C + "assignments", { class: cid, lesson: "l2", title: "Bai D", week: "13", period: "28", due_at: "2099-01-01T00:00:00Z" });
+  await login(page, "hsd@test.local"); await page.evaluate(c => joinClass(c), code); await page.waitForSelector("#drawer:not([hidden]) .asg");
+  await page.evaluate(() => document.querySelector("#drawer .asg").click()); await page.waitForFunction(() => AS.cur);
+  assert.equal(await page.evaluate(() => DRAWER), null); assert.equal(await page.evaluate(() => CUR_LESSON.id), "l2");
+});
+test("trang Giáo viên: ô Mở từ mặc định là lúc này", async () => {
+  await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvo@test.local", name: "gv", role: "teacher" }) }));
+  await page.evaluate(() => fetch("/api/class?a=classes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Lop O" }) }));
+  await page.goto(S.base + "/admin"); await page.waitForSelector("#classList button, #classList a");
+  await page.evaluate(() => document.querySelector("#classList button, #classList a").click()); await page.waitForTimeout(800);
+  await page.evaluate(() => [...document.querySelectorAll(".subtabs button")].find(b => /Giao bài/.test(b.textContent)).click()); await page.waitForTimeout(600);
+  const v = await page.inputValue("#fAssign [name=open_at]"); assert.ok(v, "trống");
+  assert.ok(Math.abs(new Date(v) - Date.now()) < 3 * 60e3, v);
+});
 test("giáo viên không thấy nút Vào lớp", async () => {
   await page.evaluate(async () => { await fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvz@test.local", name: "gv", role: "teacher" }) }); await loadMe(); });
   assert.equal(await page.isVisible("#bJoin"), false);
