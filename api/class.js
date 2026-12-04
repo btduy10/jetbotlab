@@ -339,14 +339,37 @@ ACTIONS.review = { GET: async (req, res) => {
     runs_count: N(s.runs_count), active_seconds: N(s.active_seconds), best: s.best, submitted_at: s.submitted_at, first_at: s.first_at, last_at: s.last_at,
     robot_verified: s.robot_verified, need_photo: s.need_photo, attachments: await listAttachments(sid) }, runs, grade: g[0] ? { ...g[0], total: N(g[0].total) } : null });
 } };
+// Điểm 3 tiêu chí, mỗi tiêu chí 0–4 (bước 0.5) → tổng thang 10
+function cleanScores(sc){
+  sc = sc || {}; const p = v => { const n = Math.round(Number(v)*2)/2; if (!(n >= 0 && n <= 4)) throw new HttpError(400, "Điểm mỗi tiêu chí từ 0 đến 4"); return n; };
+  const scores = { task: p(sc.task), optim: p(sc.optim), code: p(sc.code) };
+  return { scores, total: Math.round((scores.task + scores.optim + scores.code)/12*100)/10 };
+}
+const saveGrade = (sid, g, comment, uid) => q(`INSERT INTO grades (submission_id, scores, total, comment, graded_by, graded_at) VALUES ($1, $2, $3, $4, $5, now())
+    ON CONFLICT (submission_id) DO UPDATE SET scores = EXCLUDED.scores, total = EXCLUDED.total, comment = EXCLUDED.comment, graded_by = EXCLUDED.graded_by, graded_at = now()`,
+    [sid, JSON.stringify(g.scores), g.total, comment, uid]);
 ACTIONS.grade = { POST: async (req, res) => {
   const u = await needTeacher(req), b = await readJsonBody(req, 16384), sid = intId(b.submission); await ownSubmission(u, sid);
-  const sc = b.scores || {}, p = v => { const n = Math.round(Number(v)*2)/2; if (!(n >= 0 && n <= 4)) throw new HttpError(400, "Điểm mỗi tiêu chí từ 0 đến 4"); return n; };
-  const scores = { task: p(sc.task), optim: p(sc.optim), code: p(sc.code) }, total = Math.round((scores.task + scores.optim + scores.code)/12*100)/10;
-  await q(`INSERT INTO grades (submission_id, scores, total, comment, graded_by, graded_at) VALUES ($1, $2, $3, $4, $5, now())
-    ON CONFLICT (submission_id) DO UPDATE SET scores = EXCLUDED.scores, total = EXCLUDED.total, comment = EXCLUDED.comment, graded_by = EXCLUDED.graded_by, graded_at = now()`,
-    [sid, JSON.stringify(scores), total, str(b.comment, 4000), u.id]);
-  send(res, 200, { ok: true, total });
+  const g = cleanScores(b.scores); await saveGrade(sid, g, str(b.comment, 4000), u.id);
+  send(res, 200, { ok: true, total: g.total });
+} };
+// Chấm chung nhiều em một bài: { assignment, submissions: [id…], scores, comment, overwrite, return }
+ACTIONS.grade_many = { POST: async (req, res) => {
+  const u = await needTeacher(req), b = await readJsonBody(req, 65536), aid = intId(b.assignment); await ownAssignment(u, aid);
+  const ids = [...new Set((Array.isArray(b.submissions) ? b.submissions : []).slice(0, 500).map(intId))];
+  if (!ids.length) throw new HttpError(400, "Chưa chọn học sinh nào đã mở bài này");
+  const g = cleanScores(b.scores), comment = str(b.comment, 4000);
+  const rows = await q(`SELECT s.id, (g.submission_id IS NOT NULL) AS graded FROM submissions s LEFT JOIN grades g ON g.submission_id = s.id
+    WHERE s.assignment_id = $1 AND s.id = ANY($2::bigint[])`, [aid, ids]);
+  if (rows.length !== ids.length) throw new HttpError(400, "Có bài làm không thuộc bài được giao này");
+  let graded = 0, kept = 0;
+  for (const r of rows){
+    if (r.graded && b.overwrite !== true){ kept++; continue; }
+    await saveGrade(N(r.id), g, comment, u.id); graded++;
+  }
+  let returned = 0;
+  if (b.return === true) returned = (await q("UPDATE grades SET returned_at = now() WHERE returned_at IS NULL AND submission_id = ANY($1::bigint[]) RETURNING submission_id", [rows.map(r => N(r.id))])).length;
+  send(res, 200, { ok: true, graded, kept, returned, total: g.total });
 } };
 
 // ---------- trả bài: học sinh chỉ thấy điểm + nhận xét sau khi giáo viên trả ----------

@@ -96,6 +96,20 @@ h3.wk{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--a
 .tbl.prog{border:0;border-radius:0;min-width:640px}
 .tbl.prog th small,.tbl.prog td small{display:block;font-weight:400;color:var(--muted);font-size:11px}
 .tbl.prog th{white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.tbl.prog th.ck,.tbl.prog td.ck{width:34px;text-align:center;padding-inline:6px}
+.tbl.prog td.ck input,.tbl.prog th.ck input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
+.tbl.prog tr.picked td{background:var(--accent-soft)}
+.pgpick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:13px}
+.btn.sm{min-height:30px;padding:0 10px;font-size:12.5px;font-weight:500}
+.card.bulk{display:grid;gap:10px;margin:0 0 10px;padding:14px;border-color:color-mix(in srgb, var(--accent) 45%, var(--line))}
+.bulk-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bulk-h select{min-height:32px;padding:4px 8px}
+.bulk-sc{display:flex;align-items:flex-end;gap:10px 16px;flex-wrap:wrap}
+.bulk-sc label{display:grid;gap:4px;font-size:12.5px}
+.bulk-sc select{min-height:32px;padding:4px 8px;min-width:72px}
+.bulk-total{margin-left:auto;font-size:16px;color:var(--accent-ink)}
+.bulk-f{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.bulk-f .grow{flex:1}
 .tbl.prog td.grp{color:var(--muted);font-size:12px;white-space:nowrap}
 .tbl.prog td.pc{text-align:center;min-width:86px}
 .tbl.prog td.pc a{display:block;color:inherit;text-decoration:none;border-radius:var(--r-s);padding:3px 2px}

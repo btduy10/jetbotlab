@@ -92,3 +92,21 @@ test("mỗi học sinh chỉ ở một lớp: tự vào lớp thứ hai và giá
   const hs3 = client(S.base); await hs3.login("moi@test.local", "student");
   assert.equal((await hs3.post(C + "join", { code })).status, 409);
 });
+
+test("chấm chung: chỉ bài của đúng bài được giao; không ghi đè bài đã chấm trừ khi chọn; trả bài luôn", async () => {
+  const hs4 = client(S.base); await hs4.login("hs4@test.local", "student"); assert.equal((await hs4.post(C + "join", { code })).status, 200);
+  const a2 = (await gv.post(C + "assignments", { class: cid, lesson: "l4", title: "Chung", week: "T9", period: "1", due_at: "2099-01-01T00:00:00Z" })).body.id;
+  for (const h of [hs1, hs4]) await h.post(C + "save", { assignment: a2, notebook: [["code", "1"]] });
+  const subs = (await gv.get(C + "progress&class=" + cid)).body.subs.filter(s => s.assignment_id === a2), s1 = subs.find(s => s.email === "hs1@test.local").id, s4 = subs.find(s => s.email === "hs4@test.local").id;
+  await gv.post(C + "grade", { submission: s1, scores: { task: 1, optim: 1, code: 1 } });
+  const other = (await gv.get(C + "progress&class=" + cid)).body.subs.find(s => s.assignment_id !== a2).id;
+  assert.equal((await gv.post(C + "grade_many", { assignment: a2, submissions: [s1, other], scores: { task: 4, optim: 4, code: 4 } })).status, 400);
+  assert.equal((await gv2.post(C + "grade_many", { assignment: a2, submissions: [s4], scores: { task: 4, optim: 4, code: 4 } })).status, 403);
+  let r = (await gv.post(C + "grade_many", { assignment: a2, submissions: [s1, s4], scores: { task: 4, optim: 3, code: 3 }, comment: "Tốt" })).body;
+  assert.deepEqual([r.graded, r.kept, r.returned, r.total], [1, 1, 0, 8.3]);
+  const tot = async () => Object.fromEntries((await gv.get(C + "progress&class=" + cid)).body.subs.filter(s => s.assignment_id === a2).map(s => [s.email, s.total]));
+  assert.deepEqual(await tot(), { "hs1@test.local": 2.5, "hs4@test.local": 8.3 });
+  r = (await gv.post(C + "grade_many", { assignment: a2, submissions: [s1, s4], scores: { task: 4, optim: 4, code: 4 }, overwrite: true, return: true })).body;
+  assert.deepEqual([r.graded, r.kept, r.returned], [2, 0, 2]);
+  assert.equal((await hs4.get(C + "my")).body.assignments.find(x => x.id === a2).total, 10);
+});
