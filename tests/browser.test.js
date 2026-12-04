@@ -287,6 +287,15 @@ test("link mời khi đã đăng nhập: tự vào lớp", async () => {
   await page.goto(S.base + "/?join=" + code); await page.waitForSelector("#drawer:not([hidden]) .myclasses", { timeout: 30000 }); assert.match(await page.textContent("#drawer .myclasses"), /Lop Ma/);
   assert.doesNotMatch(page.url(), /join=/);
 });
+test("đã vào lớp thì góc trên hiện tên lớp thay cho nút Vào lớp; bấm vào mở Bài được giao", async () => {
+  const code = await newClass(); await login(page, "hsl@test.local");
+  assert.equal(await page.isVisible("#bJoin"), true);
+  await page.evaluate(c => joinClass(c), code); await page.waitForSelector("#bMyClass");
+  assert.equal(await page.isVisible("#bJoin"), false); assert.match(await page.textContent("#bMyClass"), /Lớp\s*Lop Ma/);
+  assert.equal(await page.isVisible("#joinForm"), false);
+  await page.evaluate(() => { closeDrawer(); document.querySelector("#bMyClass").click(); }); assert.equal(await page.evaluate(() => DRAWER), "as");
+  await page.reload(); await page.waitForSelector("#bMyClass", { timeout: 30000 });
+});
 test("giáo viên không thấy nút Vào lớp", async () => {
   await page.evaluate(async () => { await fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvz@test.local", name: "gv", role: "teacher" }) }); await loadMe(); });
   assert.equal(await page.isVisible("#bJoin"), false);

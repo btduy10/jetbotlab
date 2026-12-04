@@ -97,7 +97,7 @@ async function loadMembers(){
 }
 $("#fMembers").addEventListener("submit", async e => {
   e.preventDefault(); const ta = e.target.elements.text;
-  try { const j = await api("/api/class?a=members", { method: "POST", body: JSON.stringify({ class: TC.cls.id, text: ta.value }) }); ta.value = ""; toast(`Đã thêm ${j.added} học sinh`); loadMembers(); }
+  try { const j = await api("/api/class?a=members", { method: "POST", body: JSON.stringify({ class: TC.cls.id, text: ta.value }) }); ta.value = ""; toast(`Đã thêm ${j.added} học sinh` + (j.skipped.length ? `. Bỏ qua ${j.skipped.length} em đang ở lớp khác: ${j.skipped.slice(0, 3).map(x => x.email + " (" + x.class + ")").join(", ")}${j.skipped.length > 3 ? "…" : ""}` : "")); loadMembers(); }
   catch (x){ toast(x.message); }
 });
 $("#memberList").addEventListener("change", async e => {

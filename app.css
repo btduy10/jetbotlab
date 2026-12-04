@@ -652,6 +652,8 @@ input[type=file]{display:none}
   .hintbox,.critbox .pass,.aiw-btns button:active,.aiw-pose button:active,.md .say:not(.spot):active,.fm-path button:active,.mats .mat:active{transform:none!important}
 }
 .cells[inert]{opacity:.6}
+.userbox .ubtn.myclass{gap:6px;max-width:240px;font-weight:500;color:var(--muted)}
+.userbox .ubtn.myclass b{color:var(--fg);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .userbox .ubtn.join{border-color:color-mix(in srgb, var(--accent) 55%, var(--line));color:var(--accent-ink)}
 @media (hover:hover) and (pointer:fine){ .userbox .ubtn.join:hover{background:var(--accent-soft)} }
 /* hộp Vào lớp */

@@ -11,7 +11,10 @@ async function api(path, opts = {}){
 }
 function renderUserBox(){
   const el = $("#userBox"), me = ACC.me;
-  const joinBtn = !me || me.role === "student" ? `<button class="ubtn join" id="bJoin" data-i18n="jdBtn">${esc(t("jdBtn"))}</button>` : "";
+  // học sinh đã vào lớp: hiện tên lớp (bấm mở Bài được giao); chưa vào lớp: nút Vào lớp
+  const cls = me && AS.classes && AS.classes[0];
+  const joinBtn = cls ? `<button class="ubtn myclass" id="bMyClass" title="${attr(t("myClassT"))}"><span>${esc(t("myClass"))}</span><b>${esc(cls.name)}</b></button>`
+    : !me || me.role === "student" ? `<button class="ubtn join" id="bJoin" data-i18n="jdBtn">${esc(t("jdBtn"))}</button>` : "";
   if (!me){
     const next = encodeURIComponent(location.pathname + location.search);
     el.innerHTML = joinBtn + (ACC.google ? `<a class="ubtn" href="/api/auth?a=google&amp;next=${next}">${G_ICON}<span data-i18n="login">${esc(t("login"))}</span></a>` : "");
@@ -21,6 +24,7 @@ function renderUserBox(){
   el.innerHTML = joinBtn + (me.role !== "student" ? `<a class="ubtn ghost" href="/admin" data-i18n="teacherArea">${esc(t("teacherArea"))}</a>` : "")
     + `<span class="uname" title="${attr(me.email)}">${esc(me.name || me.email)}</span><button class="ubtn ghost" id="bSignOut" data-i18n="logout">${esc(t("logout"))}</button>`;
   if ($("#bJoin")) $("#bJoin").onclick = () => openJoin("");
+  if ($("#bMyClass")) $("#bMyClass").onclick = () => openDrawer("as");
   $("#bSignOut").onclick = async () => {
     saveNow(); try { await flushAssignment(); } catch (e) {}   // gửi nốt bài đang làm trước khi mất phiên
     try { await api("/api/auth?a=logout", { method: "POST" }); } catch (e) { toast(e.message); return; }   // chưa đăng xuất được thì đừng giả vờ đã đăng xuất
@@ -86,7 +90,7 @@ async function loadAssignments(){
   let j = { assignments: [], news: [], classes: [] };
   try { if (ACC.me) j = await api("/api/class?a=my"); } catch (e) {}
   AS.list = j.assignments || []; AS.news = j.news || []; AS.classes = j.classes || []; AS.materials = j.materials || [];
-  $("#rAs").hidden = !ACC.me;
+  $("#rAs").hidden = !ACC.me; renderUserBox();
   const seen = +(store.get("jetbotlab.newsSeen") || 0), newest = AS.news.length ? Date.parse(AS.news[0].created_at) : 0;
   $("#asDot").hidden = !(AS.list.some(a => !a.status && !(a.due_at && new Date(a.due_at) < new Date())) || newest > seen);
   if (DRAWER === "as") renderDrawer("as");
@@ -96,8 +100,7 @@ window.renderAssignDrawer = el => {
   if (AS.news && AS.news.length) store.set("jetbotlab.newsSeen", Date.parse(AS.news[0].created_at));
   const mats = (AS.materials || []).filter(m => !m.assignment_id);
   const files = mats.length ? `<h4 class="lvl">${esc(t("asFiles"))}</h4><div class="mats">${mats.slice(0, 30).map(matLink).join("")}</div>` : "";
-  const join = `<form class="joinform" id="joinForm"><input name="code" maxlength="8" placeholder="${attr(t("asJoinPh"))}" aria-label="${attr(t("asJoinPh"))}" autocomplete="off"><button class="go">${esc(t("asJoin"))}</button></form>`
-    + (AS.classes && AS.classes.length ? `<p class="drawer-empty myclasses">${esc(t("asMyClasses"))}: ${AS.classes.map(c => esc(c.name)).join(", ")}</p>` : "");
+  const join = AS.classes && AS.classes.length ? `<p class="drawer-empty myclasses">${esc(t("asMyClasses"))}: ${AS.classes.map(c => esc(c.name)).join(", ")}</p>` : `<form class="joinform" id="joinForm"><input name="code" maxlength="8" placeholder="${attr(t("asJoinPh"))}" aria-label="${attr(t("asJoinPh"))}" autocomplete="off"><button class="go">${esc(t("asJoin"))}</button></form>`;
   if (!AS.list.length){ el.innerHTML = `<h3>${esc(t("asTitle"))}</h3>${news}${join}${files}<p class="drawer-empty">${esc(t(AS.classes && AS.classes.length ? "asEmpty" : "asNoClass"))}</p>`; bindJoin(); return; }
   const weeks = [...new Set(AS.list.map(a => a.week_label || t("asNoWeek")))];
   el.innerHTML = `<h3>${esc(t("asTitle"))}</h3>${news}${join}${files}` + weeks.map(w => `<h4 class="lvl">${esc(w)}</h4>` + AS.list.filter(a => (a.week_label || t("asNoWeek")) === w).map(a => {

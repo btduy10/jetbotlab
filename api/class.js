@@ -120,6 +120,12 @@ ACTIONS.class_code = { POST: async (req, res) => {
   send(res, 200, { ok: true, join_code: r.join_code, join_open: r.join_open });
 } };
 // Học sinh tự vào lớp bằng mã (hoặc link /?join=MÃ).
+// Mỗi học sinh chỉ ở một lớp (lớp đang hoạt động). Trả về tên lớp khác mà email / tài khoản này đang ở, nếu có.
+async function otherClass(email, uid, exceptId){
+  const r = await q(`SELECT c.name FROM class_members m JOIN classes c ON c.id = m.class_id AND NOT c.archived
+    WHERE (m.email = $1 OR ($2::bigint IS NOT NULL AND m.user_id = $2)) AND c.id <> $3 ORDER BY m.class_id LIMIT 1`, [email, uid, exceptId]);
+  return r.length ? r[0].name : null;
+}
 ACTIONS.join = { POST: async (req, res) => {
   const u = await needUser(req), b = await readJsonBody(req, 1024), code = str(b.code, 12).toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (code.length !== 6) throw new HttpError(400, "Mã lớp gồm 6 ký tự");
@@ -127,6 +133,8 @@ ACTIONS.join = { POST: async (req, res) => {
   if (!c || c.archived) throw new HttpError(404, "Không tìm thấy lớp có mã này");
   const already = (await q("SELECT 1 FROM class_members WHERE class_id = $1 AND (user_id = $2 OR email = $3)", [N(c.id), u.id, u.email])).length > 0;
   if (!already && !c.join_open) throw new HttpError(403, "Lớp này đang khoá, không nhận thêm học sinh. Hãy báo giáo viên.");
+  const other = already ? null : await otherClass(u.email, u.id, N(c.id));
+  if (other) throw new HttpError(409, `Em đang ở lớp ${other}. Mỗi học sinh chỉ ở một lớp: muốn đổi lớp, hãy nhờ giáo viên xoá em khỏi lớp ${other}.`);
   await q(`INSERT INTO class_members (class_id, email, name, user_id) VALUES ($1, $2, $3, $4)
     ON CONFLICT (class_id, email) DO UPDATE SET user_id = EXCLUDED.user_id`, [N(c.id), u.email, str(u.name, 120), u.id]);
   send(res, 200, { ok: true, class_id: N(c.id), class_name: c.name, already });
@@ -155,11 +163,14 @@ ACTIONS.members = {
     const u = await needTeacher(req), b = await readJsonBody(req, 200000), id = intId(b.class); await ownClass(u, id);
     const list = parseMembers(b.text);
     if (!list.length) throw new HttpError(400, "Không tìm thấy email nào");
+    const skipped = [];
     for (const m of list){
+      const other = (await q("SELECT 1 FROM class_members WHERE class_id = $1 AND email = $2", [id, m.email])).length ? null : await otherClass(m.email, null, id);
+      if (other){ skipped.push({ email: m.email, class: other }); continue; }
       await q(`INSERT INTO class_members (class_id, email, name, user_id) VALUES ($1, $2, $3, (SELECT id FROM users WHERE email = $2))
         ON CONFLICT (class_id, email) DO UPDATE SET name = CASE WHEN EXCLUDED.name <> '' THEN EXCLUDED.name ELSE class_members.name END`, [id, m.email, m.name]);
     }
-    send(res, 200, { ok: true, added: list.length });
+    send(res, 200, { ok: true, added: list.length - skipped.length, skipped });
   },
   DELETE: async (req, res) => {
     const u = await needTeacher(req), p = query(req), id = intId(p.get("class")); await ownClass(u, id);

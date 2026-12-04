@@ -81,3 +81,14 @@ test("tài liệu chung: chỉ admin tải lên, khách xem được", async () 
   assert.deepEqual(pub.body.materials.map(m => m.name), ["a.ipynb"]);
   assert.deepEqual(S.MOCK.files[g.id].shared, ["anyone"]);
 });
+
+test("mỗi học sinh chỉ ở một lớp: tự vào lớp thứ hai và giáo viên dán email đều bị chặn", async () => {
+  const c2 = (await gv.post(C + "classes", { name: "10A2" })).body.id, code2 = (await gv.get(C + "classes")).body.classes.find(c => c.id === c2).join_code;
+  const r = await hs1.post(C + "join", { code: code2 }); assert.equal(r.status, 409); assert.match(r.body.error, /10A1/);
+  assert.equal((await hs1.post(C + "join", { code })).status, 200);                       // vào lại đúng lớp mình vẫn được
+  const add = await gv.post(C + "members", { class: c2, text: "hs1@test.local\nmoi@test.local" });
+  assert.equal(add.body.added, 1); assert.deepEqual(add.body.skipped, [{ email: "hs1@test.local", class: "10A1" }]);
+  assert.equal((await gv.post(C + "members", { class: cid, text: "hs1@test.local, Tên mới" })).body.added, 1);   // sửa tên trong lớp cũ vẫn được
+  const hs3 = client(S.base); await hs3.login("moi@test.local", "student");
+  assert.equal((await hs3.post(C + "join", { code })).status, 409);
+});
