@@ -333,6 +333,18 @@ test("giáo viên thấy học sinh đã chạy bao nhiêu ô code; trang chấm
   await page2.goto(S.base + "/?review=" + s.id); await page2.waitForSelector(".cell.rv-err", { timeout: 40000 });
   const marks = await page2.evaluate(() => CELLS.filter(c => c.type === "code").slice(0, 3).map(c => ["rv-ok", "rv-err", "rv-no"].find(k => c.el.classList.contains(k))));
   assert.deepEqual(marks, ["rv-ok", "rv-err", "rv-no"]);
+  // bài thường: chấm xếp loại, không có ô điểm
+  assert.equal(await page2.evaluate(() => !!document.querySelector("#rvTotal")), false);
+  await page2.selectOption("select[data-k=rating]", "K"); await page2.evaluate(() => document.querySelector("#rvSave").click());
+  await page2.waitForFunction(() => RV.d.grade && RV.d.grade.rating === "K");
+  assert.equal((await gv.get(C + "progress&class=" + cid)).body.subs.find(x => x.assignment_id === aid).rating, "K");
+  // bài kiểm tra: 4 + 3 + 3 cộng thẳng ra điểm /10
+  const tid = (await gv.post(C + "assignments", { class: cid, lesson: "l2", title: "Kiem tra", week: "1", period: "2", due_at: "2099-01-01T00:00:00Z", grading: "score" })).body.id;
+  await page.evaluate(async id => { await openAssignment(id); await saveAssignment(false); }, tid);
+  const ts = (await gv.get(C + "progress&class=" + cid)).body.subs.find(x => x.assignment_id === tid);
+  await page2.goto(S.base + "/?review=" + ts.id); await page2.waitForSelector("#rvTotal", { timeout: 40000 });
+  for (const [k, v] of [["task", "4"], ["optim", "3"], ["code", "3"]]) await page2.selectOption(`select[data-k=${k}]`, v);
+  assert.match(await page2.textContent("#rvTotal"), /10\.0\/10/);
   await tctx.close();
   await page.reload(); await page.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns && KHO.ns !== "guest");
   await page.evaluate(id => openAssignment(id), aid); await page.waitForFunction(() => AS.cur);

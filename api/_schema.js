@@ -146,5 +146,9 @@ module.exports = [
   `ALTER TABLE classes ADD COLUMN IF NOT EXISTS material_groups JSONB NOT NULL DEFAULT '{}'::jsonb`,
   `ALTER TABLE teacher_drive ADD COLUMN IF NOT EXISTS public_material_groups JSONB NOT NULL DEFAULT '{}'::jsonb`,
   // ô code đã chạy với code hiện tại: { list: ["ok"|"err"|""…] theo thứ tự ô, ok, err, total (số ô code) }
-  `ALTER TABLE submissions ADD COLUMN IF NOT EXISTS cell_runs JSONB`
+  `ALTER TABLE submissions ADD COLUMN IF NOT EXISTS cell_runs JSONB`,
+  // kiểu chấm: 'rating' = xếp loại Tốt/Khá/Đạt/Chưa đạt (bài thường), 'score' = điểm số /10 (bài kiểm tra)
+  `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS grading TEXT NOT NULL DEFAULT 'rating'`,
+  `ALTER TABLE grades ADD COLUMN IF NOT EXISTS rating TEXT`,
+  `ALTER TABLE grades ALTER COLUMN total DROP NOT NULL`
 ];

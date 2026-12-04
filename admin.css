@@ -196,3 +196,6 @@ h3.wk{text-transform:none;letter-spacing:0;font-size:14px;font-weight:700}
 /* nhãn có chữ lẫn mã: giữ chữ chảy liền dòng (label là lưới nên mỗi đoạn sẽ rớt hàng) */
 label:has(> code){display:block}
 label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:6px}
+/* xếp loại ở bảng Tiến độ (bài thường); bài kiểm tra vẫn hiện điểm số */
+.tbl.prog td.pc b.rt{font-size:12px;white-space:nowrap}
+.tbl.prog td.pc b.rt-C{color:var(--err)}

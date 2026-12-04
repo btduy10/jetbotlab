@@ -87,6 +87,7 @@
         <label data-f="open_at">Mở từ<input name="open_at" type="datetime-local"><small class="f-err" data-err="open_at"></small></label>
         <label data-f="due_at"><span>Hạn nộp <b class="req">*</b></span><input name="due_at" type="datetime-local" required><small class="f-err" data-err="due_at"></small></label>
         <label class="wide">Hướng dẫn cho học sinh <small class="muted">(tuỳ chọn)</small><textarea name="instructions" rows="2" maxlength="4000" placeholder="VD: Chạy robot về ô xanh, chụp ảnh robot thật ở vạch đích rồi nộp kèm."></textarea></label>
+        <label class="wide">Kiểu chấm<select name="grading"><option value="rating">Xếp loại: Tốt / Khá / Đạt / Chưa đạt</option><option value="score">Điểm số /10 (bài kiểm tra)</option></select></label>
         <label class="check wide"><input type="checkbox" name="need_photo"> Yêu cầu nộp kèm ảnh <small class="muted">(tuỳ chọn – không chọn thì học sinh nộp ảnh hay không đều được)</small></label>
         <div class="wide actions"><button class="btn primary" type="submit" id="asSubmit">Giao bài</button><span class="msg err" id="asMissing"></span></div>
       </form>

@@ -21,7 +21,7 @@ async function ownClass(u, classId){
   return rows[0];
 }
 async function ownAssignment(u, id){
-  const rows = await q("SELECT id, class_id FROM assignments WHERE id = $1", [id]);
+  const rows = await q("SELECT id, class_id, grading FROM assignments WHERE id = $1", [id]);
   if (!rows.length) throw new HttpError(404, "Không có bài được giao này");
   await ownClass(u, N(rows[0].class_id)); return rows[0];
 }
@@ -189,12 +189,12 @@ function assignmentFields(b){
   const lesson = str(b.lesson, 60); if (!LESSON_ID.test(lesson)) throw new HttpError(400, "Bài học không hợp lệ");
   const open = date(b.open_at), due = date(b.due_at);
   if (open && due && due < open) throw new HttpError(400, "Hạn nộp phải sau ngày mở");
-  return [lesson, str(b.title, 160), str(b.week, 40), str(b.period, 40), open, due, str(b.instructions, 4000), b.need_photo === true];
+  return [lesson, str(b.title, 160), str(b.week, 40), str(b.period, 40), open, due, str(b.instructions, 4000), b.need_photo === true, b.grading === "score" ? "score" : "rating"];
 }
 ACTIONS.assignments = {
   GET: async (req, res) => {
     const u = await needTeacher(req), id = intId(query(req).get("class")); await ownClass(u, id);
-    const rows = await q(`SELECT a.id, a.lesson_id, a.title, a.week_label, a.period_label, a.open_at, a.due_at, a.instructions, a.need_photo, a.created_at,
+    const rows = await q(`SELECT a.id, a.lesson_id, a.title, a.week_label, a.period_label, a.open_at, a.due_at, a.instructions, a.need_photo, a.grading, a.created_at,
         (SELECT count(*) FROM submissions s WHERE s.assignment_id = a.id AND s.status = 'submitted') AS submitted,
         (SELECT count(*) FROM submissions s WHERE s.assignment_id = a.id AND s.completed) AS completed,
         (SELECT count(*) FROM submissions s JOIN grades g ON g.submission_id = s.id WHERE s.assignment_id = a.id) AS graded,
@@ -204,8 +204,8 @@ ACTIONS.assignments = {
   },
   POST: async (req, res) => {
     const u = await needTeacher(req), b = await readJsonBody(req, 16384), id = intId(b.class); await ownClass(u, id);
-    const r = await q(`INSERT INTO assignments (class_id, lesson_id, title, week_label, period_label, open_at, due_at, instructions, need_photo)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [id, ...assignmentFields(b)]);
+    const r = await q(`INSERT INTO assignments (class_id, lesson_id, title, week_label, period_label, open_at, due_at, instructions, need_photo, grading)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`, [id, ...assignmentFields(b)]);
     send(res, 200, { ok: true, id: N(r[0].id) });
   },
   DELETE: async (req, res) => {
@@ -215,7 +215,7 @@ ACTIONS.assignments = {
 };
 ACTIONS.assignment_edit = { POST: async (req, res) => {
   const u = await needTeacher(req), b = await readJsonBody(req, 16384), id = intId(b.id); await ownAssignment(u, id);
-  await q(`UPDATE assignments SET lesson_id = $2, title = $3, week_label = $4, period_label = $5, open_at = $6, due_at = $7, instructions = $8, need_photo = $9
+  await q(`UPDATE assignments SET lesson_id = $2, title = $3, week_label = $4, period_label = $5, open_at = $6, due_at = $7, instructions = $8, need_photo = $9, grading = $10
     WHERE id = $1`, [id, ...assignmentFields(b)]);
   send(res, 200, { ok: true });
 } };
@@ -226,7 +226,7 @@ ACTIONS.my = { GET: async (req, res) => {
   const u = await needUser(req);
   const rows = await q(`SELECT a.id, a.lesson_id, a.title, a.week_label, a.period_label, a.open_at, a.due_at, a.need_photo, c.name AS class_name,
       s.status, s.completed, s.runs_count, s.submitted_at, s.last_at,
-      CASE WHEN g.returned_at IS NOT NULL THEN g.total END AS total, CASE WHEN g.returned_at IS NOT NULL THEN g.comment END AS comment, g.returned_at
+      CASE WHEN g.returned_at IS NOT NULL THEN g.total END AS total, CASE WHEN g.returned_at IS NOT NULL THEN g.rating END AS rating, CASE WHEN g.returned_at IS NOT NULL THEN g.comment END AS comment, g.returned_at
     FROM class_members m JOIN classes c ON c.id = m.class_id AND NOT c.archived JOIN assignments a ON a.class_id = c.id
     LEFT JOIN submissions s ON s.assignment_id = a.id AND s.user_id = $1 LEFT JOIN grades g ON g.submission_id = s.id
     WHERE m.user_id = $1 AND (a.open_at IS NULL OR a.open_at <= now())
@@ -242,7 +242,7 @@ const listAttachments = async sid => (await q("SELECT id, name, size, link, crea
 ACTIONS.sub = { GET: async (req, res) => {
   const u = await needUser(req), id = intId(query(req).get("assignment")), a = await myAssignment(u, id);
   const s = await q(`SELECT s.id, s.notebook, s.cell_runs, s.status, s.completed, s.runs_count, s.submitted_at, g.returned_at,
-      CASE WHEN g.returned_at IS NOT NULL THEN g.total END AS total, CASE WHEN g.returned_at IS NOT NULL THEN g.comment END AS comment
+      CASE WHEN g.returned_at IS NOT NULL THEN g.total END AS total, CASE WHEN g.returned_at IS NOT NULL THEN g.rating END AS rating, CASE WHEN g.returned_at IS NOT NULL THEN g.comment END AS comment
     FROM submissions s LEFT JOIN grades g ON g.submission_id = s.id WHERE s.assignment_id = $1 AND s.user_id = $2`, [id, u.id]);
   const D = require("./_drive");
   send(res, 200, { assignment: { id: N(a.id), lesson_id: a.lesson_id, title: a.title, week_label: a.week_label, period_label: a.period_label, due_at: a.due_at,
@@ -316,13 +316,13 @@ ACTIONS.beat = { POST: async (req, res) => {
 
 ACTIONS.progress = { GET: async (req, res) => {
   const u = await needTeacher(req), id = intId(query(req).get("class")); await ownClass(u, id);
-  const assignments = (await q(`SELECT id, lesson_id, title, week_label, period_label, open_at, due_at, need_photo FROM assignments
+  const assignments = (await q(`SELECT id, lesson_id, title, week_label, period_label, open_at, due_at, need_photo, grading FROM assignments
     WHERE class_id = $1 ORDER BY week_label, period_label, created_at`, [id])).map(r => ({ ...r, id: N(r.id) }));
   const members = (await q(`SELECT m.email, m.name, m.group_name, m.user_id, u.name AS account_name FROM class_members m
     LEFT JOIN users u ON u.id = m.user_id WHERE m.class_id = $1 ORDER BY m.group_name, m.name, m.email`, [id]))
     .map(r => ({ email: r.email, name: r.name || r.account_name || "", group: r.group_name, joined: r.user_id !== null }));
   const subs = await q(`SELECT s.id, s.assignment_id, m.email, s.status, s.completed, s.runs_count, s.active_seconds, s.best, s.robot_verified,
-      s.first_at, s.last_at, s.submitted_at, g.total, g.scores, g.comment, g.returned_at, s.cell_runs->'ok' AS cells_ok, s.cell_runs->'err' AS cells_err, s.cell_runs->'total' AS cells_total,
+      s.first_at, s.last_at, s.submitted_at, g.total, g.rating, g.scores, g.comment, g.returned_at, s.cell_runs->'ok' AS cells_ok, s.cell_runs->'err' AS cells_err, s.cell_runs->'total' AS cells_total,
       (SELECT count(*) FROM attachments t WHERE t.submission_id = s.id) AS photos
     FROM submissions s JOIN assignments a ON a.id = s.assignment_id JOIN class_members m ON m.class_id = a.class_id AND m.user_id = s.user_id
     LEFT JOIN grades g ON g.submission_id = s.id WHERE a.class_id = $1`, [id]);
@@ -331,7 +331,7 @@ ACTIONS.progress = { GET: async (req, res) => {
 
 // ---------- xem bài làm và chấm ----------
 async function ownSubmission(u, sid){
-  const rows = await q(`SELECT s.*, a.lesson_id, a.title, a.class_id, a.due_at, a.need_photo, m.name AS member_name, us.email, us.name AS account_name
+  const rows = await q(`SELECT s.*, a.lesson_id, a.title, a.class_id, a.due_at, a.need_photo, a.grading, m.name AS member_name, us.email, us.name AS account_name
     FROM submissions s JOIN assignments a ON a.id = s.assignment_id JOIN users us ON us.id = s.user_id
     LEFT JOIN class_members m ON m.class_id = a.class_id AND m.user_id = s.user_id WHERE s.id = $1`, [sid]);
   if (!rows.length) throw new HttpError(404, "Không có bài làm này");
@@ -340,32 +340,40 @@ async function ownSubmission(u, sid){
 ACTIONS.review = { GET: async (req, res) => {
   const u = await needTeacher(req), sid = intId(query(req).get("submission")), s = await ownSubmission(u, sid);
   const runs = await q("SELECT at, ok, completed, metrics FROM runs WHERE submission_id = $1 ORDER BY at DESC LIMIT 30", [sid]);
-  const g = await q("SELECT scores, total, comment, graded_at, returned_at FROM grades WHERE submission_id = $1", [sid]);
+  const g = await q("SELECT scores, total, rating, comment, graded_at, returned_at FROM grades WHERE submission_id = $1", [sid]);
   send(res, 200, { submission: { id: sid, assignment_id: N(s.assignment_id), lesson_id: s.lesson_id, title: s.title, due_at: s.due_at, class_id: N(s.class_id),
     student: { email: s.email, name: s.member_name || s.account_name || "" }, notebook: s.notebook, status: s.status, completed: s.completed,
     runs_count: N(s.runs_count), active_seconds: N(s.active_seconds), best: s.best, submitted_at: s.submitted_at, first_at: s.first_at, last_at: s.last_at,
-    robot_verified: s.robot_verified, need_photo: s.need_photo, cell_runs: s.cell_runs, attachments: await listAttachments(sid) }, runs, grade: g[0] ? { ...g[0], total: N(g[0].total) } : null });
+    robot_verified: s.robot_verified, need_photo: s.need_photo, grading: s.grading, cell_runs: s.cell_runs, attachments: await listAttachments(sid) }, runs, grade: g[0] ? { ...g[0], total: N(g[0].total) } : null });
 } };
-// Điểm 3 tiêu chí, mỗi tiêu chí 0–4 (bước 0.5) → tổng thang 10
+// Bài kiểm tra: 3 tiêu chí 4 + 3 + 3 (bước 0.5), cộng thẳng ra điểm /10.
+const SCORE_MAX = { task: 4, optim: 3, code: 3 }, SCORE_NAME = { task: "Hoàn thành nhiệm vụ", optim: "Tối ưu", code: "Chất lượng code" };
 function cleanScores(sc){
-  sc = sc || {}; const p = v => { const n = Math.round(Number(v)*2)/2; if (!(n >= 0 && n <= 4)) throw new HttpError(400, "Điểm mỗi tiêu chí từ 0 đến 4"); return n; };
-  const scores = { task: p(sc.task), optim: p(sc.optim), code: p(sc.code) };
-  return { scores, total: Math.round((scores.task + scores.optim + scores.code)/12*100)/10 };
+  sc = sc || {}; const p = k => { const n = Math.round(Number(sc[k])*2)/2; if (!(n >= 0 && n <= SCORE_MAX[k])) throw new HttpError(400, `${SCORE_NAME[k]}: điểm từ 0 đến ${SCORE_MAX[k]}`); return n; };
+  const scores = { task: p("task"), optim: p("optim"), code: p("code") };
+  return { scores, total: scores.task + scores.optim + scores.code, rating: null };
 }
-const saveGrade = (sid, g, comment, uid) => q(`INSERT INTO grades (submission_id, scores, total, comment, graded_by, graded_at) VALUES ($1, $2, $3, $4, $5, now())
-    ON CONFLICT (submission_id) DO UPDATE SET scores = EXCLUDED.scores, total = EXCLUDED.total, comment = EXCLUDED.comment, graded_by = EXCLUDED.graded_by, graded_at = now()`,
-    [sid, JSON.stringify(g.scores), g.total, comment, uid]);
+// Bài thường: xếp loại T = Tốt, K = Khá, D = Đạt, C = Chưa đạt (không có điểm số)
+const RATINGS = ["T", "K", "D", "C"];
+function cleanGrade(grading, b){
+  if (grading === "score") return cleanScores(b.scores);
+  if (!RATINGS.includes(b.rating)) throw new HttpError(400, "Hãy chọn xếp loại: Tốt, Khá, Đạt hoặc Chưa đạt");
+  return { scores: {}, total: null, rating: b.rating };
+}
+const saveGrade = (sid, g, comment, uid) => q(`INSERT INTO grades (submission_id, scores, total, rating, comment, graded_by, graded_at) VALUES ($1, $2, $3, $4, $5, $6, now())
+    ON CONFLICT (submission_id) DO UPDATE SET scores = EXCLUDED.scores, total = EXCLUDED.total, rating = EXCLUDED.rating, comment = EXCLUDED.comment, graded_by = EXCLUDED.graded_by, graded_at = now()`,
+    [sid, JSON.stringify(g.scores), g.total, g.rating, comment, uid]);
 ACTIONS.grade = { POST: async (req, res) => {
-  const u = await needTeacher(req), b = await readJsonBody(req, 16384), sid = intId(b.submission); await ownSubmission(u, sid);
-  const g = cleanScores(b.scores); await saveGrade(sid, g, str(b.comment, 4000), u.id);
-  send(res, 200, { ok: true, total: g.total });
+  const u = await needTeacher(req), b = await readJsonBody(req, 16384), sid = intId(b.submission), s = await ownSubmission(u, sid);
+  const g = cleanGrade(s.grading, b); await saveGrade(sid, g, str(b.comment, 4000), u.id);
+  send(res, 200, { ok: true, total: g.total, rating: g.rating });
 } };
 // Chấm chung nhiều em một bài: { assignment, submissions: [id…], scores, comment, overwrite, return }
 ACTIONS.grade_many = { POST: async (req, res) => {
-  const u = await needTeacher(req), b = await readJsonBody(req, 65536), aid = intId(b.assignment); await ownAssignment(u, aid);
+  const u = await needTeacher(req), b = await readJsonBody(req, 65536), aid = intId(b.assignment), A = await ownAssignment(u, aid);
   const ids = [...new Set((Array.isArray(b.submissions) ? b.submissions : []).slice(0, 500).map(intId))];
   if (!ids.length) throw new HttpError(400, "Chưa chọn học sinh nào đã mở bài này");
-  const g = cleanScores(b.scores), comment = str(b.comment, 4000);
+  const g = cleanGrade(A.grading, b), comment = str(b.comment, 4000);
   const rows = await q(`SELECT s.id, (g.submission_id IS NOT NULL) AS graded FROM submissions s LEFT JOIN grades g ON g.submission_id = s.id
     WHERE s.assignment_id = $1 AND s.id = ANY($2::bigint[])`, [aid, ids]);
   if (rows.length !== ids.length) throw new HttpError(400, "Có bài làm không thuộc bài được giao này");
@@ -376,7 +384,7 @@ ACTIONS.grade_many = { POST: async (req, res) => {
   }
   let returned = 0;
   if (b.return === true) returned = (await q("UPDATE grades SET returned_at = now() WHERE returned_at IS NULL AND submission_id = ANY($1::bigint[]) RETURNING submission_id", [rows.map(r => N(r.id))])).length;
-  send(res, 200, { ok: true, graded, kept, returned, total: g.total });
+  send(res, 200, { ok: true, graded, kept, returned, total: g.total, rating: g.rating });
 } };
 
 // ---------- trả bài: học sinh chỉ thấy điểm + nhận xét sau khi giáo viên trả ----------
