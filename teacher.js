@@ -173,10 +173,12 @@ function bulkBar(as){
   const n = PG.sel.size, b = PG.bulk || (PG.bulk = { aid: null, task: 4, optim: 3, code: 3, comment: "", overwrite: false, ret: false });
   if (!as.some(a => a.id === b.aid)) b.aid = as[as.length - 1].id;
   const map = new Map(d.subs.map(s => [subKey(s.assignment_id, s.email), s])), picked = [...PG.sel].map(e => map.get(subKey(b.aid, e)));
+  const nSub = d.members.filter(m => { const s = map.get(subKey(b.aid, m.email)); return s && s.status === "submitted"; }).length;
+  const aName = a => a.title || lessonTitle(a.lesson_id), cur = as.find(a => a.id === b.aid);
   const have = picked.filter(Boolean), none = picked.length - have.length, done = have.filter(s => s.total !== null).length;
   const total = Math.round((b.task + b.optim + b.code)/12*100)/10;
-  return `<div class="pgpick"><span class="muted">Chọn:</span><button type="button" class="btn ghost sm" data-pickg="*">Tất cả</button>${groups.map(g => `<button type="button" class="btn ghost sm" data-pickg="${esc(g)}">Nhóm ${esc(g)}</button>`).join("")}${n ? `<button type="button" class="btn ghost sm" data-pickg="">Bỏ chọn (${n})</button>` : ""}</div>`
-    + (n ? `<form class="card bulk" id="pgBulk"><div class="bulk-h"><b>Chấm chung ${n} học sinh</b>${as.length > 1 ? `<select name="aid" aria-label="Bài">${as.map(a => `<option value="${a.id}"${a.id === b.aid ? " selected" : ""}>${esc(a.title || lessonTitle(a.lesson_id))}</option>`).join("")}</select>` : `<span class="muted">${esc(as[0].title || lessonTitle(as[0].lesson_id))}</span>`}</div>
+  return `<div class="pgpick"><span class="muted">Chọn:</span><button type="button" class="btn ghost sm pick-sub" data-pickg="__sub" title="Học sinh đã nộp bài: ${esc(aName(cur))}"${nSub ? "" : " disabled"}>Đã nộp (${nSub})</button>${as.length > 1 ? `<select class="pick-a" aria-label="Bài để chọn và chấm">${as.map(a => `<option value="${a.id}"${a.id === b.aid ? " selected" : ""}>${esc(aName(a))}</option>`).join("")}</select>` : ""}<button type="button" class="btn ghost sm" data-pickg="*">Tất cả</button>${groups.map(g => `<button type="button" class="btn ghost sm" data-pickg="${esc(g)}">Nhóm ${esc(g)}</button>`).join("")}${n ? `<button type="button" class="btn ghost sm" data-pickg="">Bỏ chọn (${n})</button>` : ""}</div>`
+    + (n ? `<form class="card bulk" id="pgBulk"><div class="bulk-h"><b>Chấm chung ${n} học sinh</b><span class="muted">${esc(aName(cur))}</span></div>
       <div class="bulk-sc"><label>Hoàn thành nhiệm vụ<select name="task">${SCORE_OPTS(4, b.task)}</select></label><label>Tối ưu quãng đường & thời gian<select name="optim">${SCORE_OPTS(4, b.optim)}</select></label><label>Chất lượng code<select name="code">${SCORE_OPTS(4, b.code)}</select></label><b class="bulk-total">${total}/10</b></div>
       <input name="comment" maxlength="4000" placeholder="Nhận xét chung (tuỳ chọn)" value="${esc(b.comment)}">
       <div class="bulk-f"><label class="check"><input type="checkbox" name="ret"${b.ret ? " checked" : ""}> Trả bài luôn (học sinh thấy điểm)</label>${done ? `<label class="check"><input type="checkbox" name="overwrite"${b.overwrite ? " checked" : ""}> Ghi đè ${done} bài đã chấm</label>` : ""}
@@ -187,8 +189,9 @@ $("#progressTable").addEventListener("change", e => {
   const t = e.target;
   if (t.id === "pgAll") return PG.pick(PG.d.members.map(m => m.email), t.checked);
   if (t.dataset.pick) return PG.pick([t.dataset.pick], t.checked);
+  if (t.classList.contains("pick-a")){ PG.bulk.aid = +t.value; return renderProgress(); }
   const f = t.closest("#pgBulk"); if (!f) return;
-  const b = PG.bulk; b.aid = f.elements.aid ? +f.elements.aid.value : b.aid; b.task = +f.elements.task.value; b.optim = +f.elements.optim.value; b.code = +f.elements.code.value;
+  const b = PG.bulk; b.task = +f.elements.task.value; b.optim = +f.elements.optim.value; b.code = +f.elements.code.value;
   b.ret = f.elements.ret.checked; b.overwrite = !!(f.elements.overwrite && f.elements.overwrite.checked); b.comment = f.elements.comment.value;
   renderProgress();
 });
@@ -197,7 +200,9 @@ $("#progressTable").addEventListener("click", e => {
   const g = e.target.closest("[data-pickg]"); if (!g) return;
   const k = g.dataset.pickg;
   if (!k){ PG.sel.clear(); return renderProgress(); }
-  PG.sel.clear(); PG.pick(PG.d.members.filter(m => k === "*" || m.group === k).map(m => m.email), true);
+  const map = new Map(PG.d.subs.map(s => [subKey(s.assignment_id, s.email), s])), aid = PG.bulk && PG.bulk.aid;
+  const ok = m => k === "*" ? true : k === "__sub" ? (s => s && s.status === "submitted")(map.get(subKey(aid, m.email))) : m.group === k;
+  PG.sel.clear(); PG.pick(PG.d.members.filter(ok).map(m => m.email), true);
 });
 $("#progressTable").addEventListener("submit", async e => {
   if (e.target.id !== "pgBulk") return; e.preventDefault();
