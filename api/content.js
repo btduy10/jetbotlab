@@ -53,11 +53,33 @@ function cleanMap(m){
       : { mode: "dark", tol: num(ln.tol === undefined ? 80 : ln.tol, 10, 200) }
   };
 }
+// Bản sửa bài mẫu (Bài 0–16 trong lessons.js): { "l3": { title, …, hidden, criteria, [cells, file] } }.
+// Lưu đủ thông tin của form; cells chỉ có khi giáo viên thay notebook. Mã bài mẫu giữ nguyên nên bài đã giao, điểm, link không đổi.
+const BUILTIN_ID = /^l\d{1,3}$/;
+function cleanBuiltin(b){
+  if (b === undefined || b === null) return {};
+  if (typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "Bản sửa bài mẫu không hợp lệ");
+  const keys = Object.keys(b); if (keys.length > 100) throw new HttpError(400, "Danh sách quá dài");
+  const out = {};
+  for (const k of keys){
+    if (!BUILTIN_ID.test(k)) throw new HttpError(400, "Mã bài mẫu không hợp lệ");
+    const o = b[k]; if (!o || typeof o !== "object") throw new HttpError(400, "Bản sửa bài mẫu không hợp lệ");
+    const r = { title: str(o.title, 200), titleEn: str(o.titleEn, 200), tag: str(o.tag, 40), tagEn: str(o.tagEn, 40), desc: str(o.desc, 500), descEn: str(o.descEn, 500),
+      map: str(o.map, 60), hidden: o.hidden === true, level: Math.round(num(o.level === undefined ? 1 : o.level, 1, 5)), kind: o.kind === "challenge" ? "challenge" : "lesson",
+      criteria: cleanCriteria(o.criteria) };
+    if (Array.isArray(o.cells)){ r.cells = list(o.cells, 300).map(cleanCell); r.file = str(o.file, 120).replace(/[\u0000-\u001f<>]/g, ""); }
+    out[k] = r;
+  }
+  return out;
+}
+// Thứ tự hiện bài cho học sinh: mã bài mẫu (l3) và bài giáo viên tạo (c-<mã>) xen kẽ được.
+const ORDER_ID = /^(l\d{1,3}|c-[a-z0-9][a-z0-9-]{0,39})$/;
+const cleanOrder = o => [...new Set(list(o || [], 400).map(x => { const s = str(x, 44); if (!ORDER_ID.test(s)) throw new HttpError(400, "Thứ tự bài không hợp lệ"); return s; }))];
 function cleanContent(c){
   if (!c || typeof c !== "object") throw new HttpError(400, "Nội dung không hợp lệ");
   const lessons = list(c.lessons || [], 200).map(cleanLesson), maps = list(c.maps || [], 50).map(cleanMap);
   for (const arr of [lessons, maps]){ const seen = new Set(); for (const x of arr){ if (seen.has(x.id)) throw new HttpError(400, "Trùng mã: " + x.id); seen.add(x.id); } }
-  return { version: 1, lessons, maps };
+  return { version: 1, lessons, maps, builtin: cleanBuiltin(c.builtin), order: cleanOrder(c.order) };
 }
 
 module.exports = handle(async (req, res) => {

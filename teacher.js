@@ -1,17 +1,15 @@
 "use strict";
 // Trang Giáo viên: lớp học, học sinh, giao bài. Dùng chung $, esc, api, toast, msg, show, VIEWS, DATA của admin.js.
-const BUILTIN_LESSONS = [["l0", "0. Bài giảng: Tránh vật cản với JetBot"], ["l1", "1. Làm quen: tiến, quay, dừng"], ["l2", "2. Vòng lặp: đi hình vuông"],
-  ["l3", "3. Điều khiển từng động cơ"], ["l4", "4. Encoder: đi đúng 50 cm"], ["l5", "5. IMU: quay chính xác 90°"], ["l6", "6. Lidar: đọc bản quét 360°"],
-  ["l7", "7. Lidar: tránh vật cản"], ["l8", "8. Camera: dò line"], ["l9", "9. Mê cung: bám tường phải"], ["l10", "10. OLED: hiển thị cảm biến"],
-  ["l11", "11. AI tránh vật cản ①: thu thập dữ liệu"], ["l12", "12. AI tránh vật cản ②: huấn luyện"], ["l13", "13. AI tránh vật cản ③: chạy mô hình"],
-  ["l14", "14. Đi theo đường dẫn ①: thu thập dữ liệu"], ["l15", "15. Đi theo đường dẫn ②: huấn luyện"], ["l16", "16. Đi theo đường dẫn ③: chạy mô hình"]];
+// Bài mẫu (lessons.js) kèm bản sửa của giáo viên (DATA.builtin): tên đang dùng
+const builtinTitle = l => (DATA.builtin && DATA.builtin[l.id] && DATA.builtin[l.id].title) || l.title;
+const builtinList = () => LESSONS.map(l => [l.id, builtinTitle(l)]);
 VIEWS.push("vClasses", "vClass");
 const TC = { classes: [], cls: null, sub: "members" };
 const fmtDate = d => d ? new Date(d).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 const toLocalInput = d => { if (!d) return ""; const x = new Date(d); x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
 const fromLocalInput = v => v ? new Date(v).toISOString() : null;
 function lessonTitle(id){
-  const b = BUILTIN_LESSONS.find(x => x[0] === id); if (b) return b[1];
+  const b = builtinList().find(x => x[0] === id); if (b) return b[1];
   const c = DATA.lessons.find(l => "c-" + l.id === id); return c ? c.title : id;
 }
 window.TEACHER_TABS = { classes: () => { show("vClasses"); loadClasses(); } };
@@ -239,7 +237,7 @@ $("#pgCsv").onclick = () => {
 function fillLessonSelect(){
   const sel = $("#asLesson"), cur = sel.value;
   const custom = DATA.lessons.map(l => `<option value="c-${esc(l.id)}">${esc(l.title)}${l.kind === "challenge" ? " (thử thách)" : ""}${l.hidden ? " · ẩn" : ""}</option>`).join("");
-  sel.innerHTML = (custom ? `<optgroup label="Bài của giáo viên">${custom}</optgroup>` : "") + `<optgroup label="Bài có sẵn">${BUILTIN_LESSONS.map(([id, t]) => `<option value="${id}">${esc(t)}</option>`).join("")}</optgroup>`;
+  sel.innerHTML = (custom ? `<optgroup label="Bài của giáo viên">${custom}</optgroup>` : "") + `<optgroup label="Bài có sẵn">${builtinList().map(([id, t]) => `<option value="${id}">${esc(t)}</option>`).join("")}</optgroup>`;
   if (cur) sel.value = cur;
 }
 // Ngày mở mặc định là lúc này (giáo viên sửa nếu muốn mở muộn hơn)

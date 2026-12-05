@@ -2,9 +2,9 @@
 // Trang quản trị JetBot Lab: thêm / sửa bài học và sa bàn, lưu vào repo dữ liệu qua /api.
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-const BUILTIN_MAPS = [["open", "Sân trống · lưới 10 cm"], ["line", "Dò line · đường đua"], ["obst", "Vật cản · Lidar"], ["maze", "Mê cung · bám tường"], ["arena", "Tránh vật cản AI · camera"]];
+const BUILTIN_MAPS = [["open", "Sân trống · lưới 10 cm"], ["line", "Dò line · đường đua"], ["obst", "Vật cản · Lidar"], ["maze", "Mê cung · bám tường"], ["arena", "Tránh vật cản AI · camera"], ["track", "Đường dẫn · path following"]];
 const ZONE_HEX = { red: "#d8403a", green: "#3fa34d", blue: "#2f6fd0", yellow: "#e8b923" };
-let DATA = { version: 1, lessons: [], maps: [] }, SHA = null, TAB = "lessons";
+let DATA = { version: 1, lessons: [], maps: [], builtin: {}, order: [] }, SHA = null, TAB = "lessons";
 
 let toastT;
 function toast(s){ const el = $("#toast"); el.textContent = s; el.classList.add("on"); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove("on"), 2600); }
@@ -36,12 +36,12 @@ $$("[data-close]").forEach(b => b.onclick = () => showTab(TAB));
 
 async function loadData(){
   const j = await api("/api/content?fresh=1");
-  DATA = Object.assign({ version: 1, lessons: [], maps: [] }, j.content); SHA = j.sha;
+  DATA = Object.assign({ version: 1, lessons: [], maps: [], builtin: {}, order: [] }, j.content); SHA = j.sha;
 }
 async function saveData(){
   try {
     const j = await api("/api/content", { method: "PUT", body: JSON.stringify({ content: DATA, sha: SHA }) });
-    SHA = j.sha; DATA = j.content; return true;
+    SHA = j.sha; DATA = Object.assign({ builtin: {}, order: [] }, j.content); return true;
   } catch (e){
     toast(e.message);
     if (e.status === 409){ await loadData(); showTab(TAB); }
@@ -100,49 +100,86 @@ async function uploadImage(blob){
   return j.url;
 }
 
-/* ---------- bài học ---------- */
+/* ---------- bài học: bài giáo viên tạo + bài mẫu có sẵn (lessons.js) trong cùng một danh sách ---------- */
 const mapLabel = id => { const b = BUILTIN_MAPS.find(m => m[0] === id); if (b) return b[1]; const c = DATA.maps.find(m => "c-" + m.id === id); return c ? c.name : id || "Sân trống"; };
+// Bài mẫu gốc (lessons.js) ở dạng giống bài giáo viên tạo
+function builtinOrig(id){
+  const l = LESSONS.find(x => x.id === id), m = BUILTIN_META[id] || [1], en = LESSONS_EN[id] || {};
+  return { id, title: l.title, titleEn: en.title || "", tag: l.tag || "", tagEn: en.tag || "", desc: l.desc || "", descEn: en.desc || "", map: l.map, file: l.file, cells: l.cells,
+    level: m[0], kind: "lesson", criteria: m[1] || null, hidden: false };
+}
+// Bài mẫu đang dùng = bản gốc + bản sửa của giáo viên (DATA.builtin[id])
+function builtinView(id){
+  const b = builtinOrig(id), o = DATA.builtin[id]; if (!o) return b;
+  return Object.assign(b, o, { cells: o.cells || b.cells, file: o.cells ? o.file || b.file : b.file, ownCells: !!o.cells });
+}
+const critKey = c => { if (!c) return "null"; const n = v => v === null || v === undefined || v === "" ? null : +v; const o = { g: c.goal || "", t: n(c.maxTime), c: n(c.maxCollisions), i: !!c.stayInside, rt: n(c.refTime), rd: n(c.refDistance) };
+  return o.g || o.t !== null || o.c !== null || o.i ? JSON.stringify(o) : "null"; };
+// Bản sửa có đổi gì so với bản gốc không (ẩn / hiện không tính)
+function builtinEdited(id){
+  const o = DATA.builtin[id]; if (!o) return false; const b = builtinOrig(id);
+  return !!o.cells || ["title", "titleEn", "tag", "tagEn", "desc", "descEn", "map", "kind"].some(k => (o[k] || "") !== (b[k] || "")) || +o.level !== +b.level || critKey(o.criteria) !== critKey(b.criteria);
+}
+// Thứ tự hiện cho học sinh: DATA.order (mã bài mẫu "l3" / bài giáo viên "c-<mã>"); chưa sắp thì bài giáo viên trước, bài mẫu sau
+function lessonRows(){
+  const rows = [...DATA.lessons.map((l, i) => ({ key: "c-" + l.id, l, i })), ...LESSONS.map(x => ({ key: x.id, l: builtinView(x.id), b: x.id }))];
+  const ord = DATA.order, pos = k => { const i = ord.indexOf(k); return i < 0 ? 1e9 : i; };
+  if (ord.length) rows.sort((a, b) => pos(a.key) - pos(b.key));
+  return rows;
+}
 function renderLessons(){
   const el = $("#lessonList");
-  if (!DATA.lessons.length){ el.innerHTML = '<div class="empty">Chưa có bài học nào. Bấm <b>+ Thêm bài học</b> để tải notebook .ipynb lên.</div>'; return; }
-  el.innerHTML = DATA.lessons.map((l, i) => `<div class="row${l.hidden ? " off" : ""}" data-i="${i}">
+  el.innerHTML = lessonRows().map(({ key, l, b }) => `<div class="row${l.hidden ? " off" : ""}" data-k="${esc(key)}">
     <div class="order"><button data-a="up" title="Lên" aria-label="Lên">↑</button><button data-a="down" title="Xuống" aria-label="Xuống">↓</button></div>
-    <div><b>${esc(l.title)}${l.hidden ? '<span class="badge">đang ẩn</span>' : ""}</b><div class="a-meta">${l.kind === "challenge" ? "Thử thách" : "Bài học"} · cấp ${l.level || 1}${l.criteria ? " · có tiêu chí" : ""} · ${esc(l.tag || "—")} · ${esc(mapLabel(l.map))} · ${l.cells.length} ô · mã <code>${esc(l.id)}</code></div></div>
-    <div class="acts"><button data-a="edit">Sửa</button><a href="/?lesson=c-${encodeURIComponent(l.id)}" target="_blank" rel="noopener">Xem ↗</a><button data-a="hide">${l.hidden ? "Hiện" : "Ẩn"}</button><button data-a="del" class="danger">Xoá</button></div></div>`).join("");
+    <div><b>${esc(l.title)}${b ? '<span class="badge">bài mẫu</span>' : ""}${b && builtinEdited(b) ? '<span class="badge edited">đã sửa</span>' : ""}${l.hidden ? '<span class="badge">đang ẩn</span>' : ""}</b><div class="a-meta">${l.kind === "challenge" ? "Thử thách" : "Bài học"} · cấp ${l.level || 1}${l.criteria ? " · có tiêu chí" : ""} · ${esc(l.tag || "—")} · ${esc(mapLabel(l.map))} · ${l.cells.length} ô · mã <code>${esc(b || l.id)}</code></div></div>
+    <div class="acts"><button data-a="edit">Sửa</button><a href="/?lesson=${encodeURIComponent(key)}" target="_blank" rel="noopener">Xem ↗</a><button data-a="hide">${l.hidden ? "Hiện" : "Ẩn"}</button>${b
+      ? (DATA.builtin[b] ? `<button data-a="reset" title="Bỏ mọi chỉnh sửa, dùng lại nội dung gốc">Khôi phục gốc</button>` : "")
+      : `<button data-a="del" class="danger">Xoá</button>`}</div></div>`).join("");
 }
 $("#lessonList").addEventListener("click", async e => {
-  const b = e.target.closest("button[data-a]"); if (!b) return;
-  const i = +b.closest(".row").dataset.i, L = DATA.lessons, a = b.dataset.a;
-  if (a === "edit") return editLesson(i);
-  if (a === "del" && !confirm(`Xoá bài "${L[i].title}"? Học sinh sẽ không thấy bài này nữa.`)) return;
-  const before = JSON.stringify(L);
-  if (a === "up" && i > 0) [L[i - 1], L[i]] = [L[i], L[i - 1]];
-  else if (a === "down" && i < L.length - 1) [L[i + 1], L[i]] = [L[i], L[i + 1]];
-  else if (a === "hide") L[i].hidden = !L[i].hidden;
-  else if (a === "del") L.splice(i, 1);
-  if (JSON.stringify(L) === before) return;
-  if (await saveData()) toast("Đã lưu"); renderLessons();
+  const btn = e.target.closest("button[data-a]"); if (!btn) return;
+  const rows = lessonRows(), k = btn.closest(".row").dataset.k, at = rows.findIndex(r => r.key === k), r = rows[at], a = btn.dataset.a;
+  if (!r) return;
+  if (a === "edit") return r.b ? editLesson(null, r.b) : editLesson(r.i);
+  if (a === "del" && !confirm(`Xoá bài "${r.l.title}"? Học sinh sẽ không thấy bài này nữa.`)) return;
+  if (a === "reset" && !confirm(`Khôi phục bài mẫu "${builtinOrig(r.b).title}" về nội dung gốc? Mọi chỉnh sửa (tên, tiêu chí, notebook, ẩn) sẽ bỏ đi.`)) return;
+  const before = JSON.stringify(DATA);
+  if (a === "up" || a === "down"){
+    const j = a === "up" ? at - 1 : at + 1; if (j < 0 || j >= rows.length) return;
+    const keys = rows.map(x => x.key); [keys[at], keys[j]] = [keys[j], keys[at]]; DATA.order = keys;
+  } else if (a === "hide"){
+    if (r.b){ const v = builtinView(r.b); DATA.builtin[r.b] = Object.assign(DATA.builtin[r.b] || builtinFields(v), { hidden: !v.hidden }); }
+    else DATA.lessons[r.i].hidden = !DATA.lessons[r.i].hidden;
+  } else if (a === "reset") delete DATA.builtin[r.b];
+  else if (a === "del"){ DATA.lessons.splice(r.i, 1); DATA.order = DATA.order.filter(x => x !== k); }
+  if (JSON.stringify(DATA) === before) return;
+  if (await saveData()) toast(a === "reset" ? "Đã khôi phục bài mẫu" : "Đã lưu"); else DATA = JSON.parse(before);
+  renderLessons();
 });
+// Các trường lưu trong bản sửa bài mẫu (không gồm notebook: chỉ lưu khi giáo viên thay notebook)
+const builtinFields = l => ({ title: l.title, titleEn: l.titleEn, tag: l.tag, tagEn: l.tagEn, desc: l.desc, descEn: l.descEn, map: l.map, level: l.level, kind: l.kind, criteria: l.criteria, hidden: !!l.hidden });
 
-let LE = null;   // { index, cells, idTouched }
+let LE = null;   // { index, builtin, cells, file, ownCells, cellsChanged, idTouched }
 function fillMapSelect(sel, value){
   sel.innerHTML = '<optgroup label="Sa bàn có sẵn">' + BUILTIN_MAPS.map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join("") + "</optgroup>"
     + (DATA.maps.length ? '<optgroup label="Sa bàn tự tạo">' + DATA.maps.map(m => `<option value="c-${esc(m.id)}">${esc(m.name)}</option>`).join("") + "</optgroup>" : "");
   sel.value = value || "open"; if (!sel.value) sel.value = "open";
 }
-function editLesson(i){
-  const l = i === null ? { id: "", title: "", titleEn: "", tag: "", tagEn: "", desc: "", descEn: "", map: "open", file: "", hidden: false, cells: [] } : DATA.lessons[i];
-  LE = { index: i, cells: l.cells.slice(), file: l.file, idTouched: i !== null };
+// i: vị trí bài giáo viên tạo (null = thêm mới); bid: mã bài mẫu khi sửa bài mẫu
+function editLesson(i, bid){
+  const l = bid ? builtinView(bid) : i === null ? { id: "", title: "", titleEn: "", tag: "", tagEn: "", desc: "", descEn: "", map: "open", file: "", hidden: false, cells: [] } : DATA.lessons[i];
+  LE = { index: bid ? null : i, builtin: bid || null, cells: l.cells.slice(), file: l.file, ownCells: !!l.ownCells, cellsChanged: false, idTouched: !!bid || i !== null };
   const f = $("#fLesson");
   for (const k of ["title", "titleEn", "tag", "tagEn", "desc", "descEn", "id"]) f.elements[k].value = l[k] || "";
-  f.elements.id.readOnly = i !== null; f.elements.hidden.checked = !!l.hidden;
+  f.elements.id.readOnly = !!bid || i !== null; f.elements.hidden.checked = !!l.hidden;
   const c = l.criteria || {}, setv = (k, x) => f.elements[k].value = x === null || x === undefined ? "" : x;
   setv("level", l.level || 1); setv("kind", l.kind || "lesson"); setv("cGoal", c.goal || ""); setv("cMaxTime", c.maxTime); setv("cMaxColl", c.maxCollisions);
   f.elements.cInside.checked = !!c.stayInside; setv("cRefTime", c.refTime); setv("cRefDist", c.refDistance);
   fillMapSelect($("#leMap"), l.map);
-  $("#leTitle").textContent = i === null ? "Thêm bài học" : "Sửa bài học";
-  $("#leFileInfo").textContent = LE.cells.length ? `${LE.file || "notebook"} · ${LE.cells.length} ô` : "Chưa có nội dung";
-  $("#lePreview").hidden = i === null; if (i !== null) $("#lePreview").href = "/?lesson=c-" + encodeURIComponent(l.id);
+  $("#leTitle").textContent = bid ? "Sửa bài mẫu" : i === null ? "Thêm bài học" : "Sửa bài học";
+  $("#leFileInfo").textContent = LE.cells.length ? `${LE.file || "notebook"} · ${LE.cells.length} ô` + (bid ? (LE.ownCells ? " · notebook đã thay" : " · notebook gốc") : "") : "Chưa có nội dung";
+  const key = bid || (i === null ? "" : "c-" + l.id);
+  $("#lePreview").hidden = !key; if (key) $("#lePreview").href = "/?lesson=" + encodeURIComponent(key);
   msg($("#leMsg"), ""); show("vLessonEdit");
 }
 $("#bNewLesson").onclick = () => editLesson(null);
@@ -232,7 +269,7 @@ $("#leFile").addEventListener("change", async e => {
   const info = t => $("#leFileInfo").textContent = t;
   try {
     info("Đang đọc notebook…");
-    LE.cells = await parseNotebook(file, info); LE.file = file.name.replace(/[\u0000-\u001f<>]/g, "").slice(0, 120);
+    LE.cells = await parseNotebook(file, info); LE.cellsChanged = true; LE.file = file.name.replace(/[\u0000-\u001f<>]/g, "").slice(0, 120);
     info(`${LE.file} · ${LE.cells.length} ô`);
     const f = $("#fLesson");
     if (!f.elements.title.value){ f.elements.title.value = LE.file.replace(/\.ipynb$/i, "").replace(/[_-]+/g, " "); f.elements.title.dispatchEvent(new Event("input")); }
@@ -242,19 +279,28 @@ $("#fLesson").addEventListener("submit", async e => {
   e.preventDefault(); if (!LE) return;
   const f = e.target, v = k => f.elements[k].value.trim(), m = $("#leMsg");
   if (!LE.cells.length) return msg(m, "Hãy chọn tệp notebook .ipynb", "err");
-  const id = v("id");
-  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id)) return msg(m, "Mã bài chỉ gồm chữ thường không dấu, số và dấu gạch ngang", "err");
-  if (DATA.lessons.some((l, i) => l.id === id && i !== LE.index)) return msg(m, "Mã bài đã có, hãy đổi mã khác", "err");
   const num = k => v(k) === "" ? null : Number(v(k));
   const criteria = { goal: v("cGoal"), maxTime: num("cMaxTime"), maxCollisions: num("cMaxColl"), stayInside: f.elements.cInside.checked, refTime: num("cRefTime"), refDistance: num("cRefDist") };
-  const obj = { id, title: v("title"), titleEn: v("titleEn"), tag: v("tag"), tagEn: v("tagEn"), desc: v("desc"), descEn: v("descEn"), map: $("#leMap").value, file: LE.file || id + ".ipynb", hidden: f.elements.hidden.checked, cells: LE.cells,
+  const fields = { title: v("title"), titleEn: v("titleEn"), tag: v("tag"), tagEn: v("tagEn"), desc: v("desc"), descEn: v("descEn"), map: $("#leMap").value, hidden: f.elements.hidden.checked,
     level: Number(v("level")) || 1, kind: v("kind"), criteria };
-  const backup = JSON.stringify(DATA.lessons);
-  if (LE.index === null) DATA.lessons.unshift(obj); else DATA.lessons[LE.index] = obj;
+  const backup = JSON.stringify(DATA);
+  if (LE.builtin){
+    // bài mẫu: lưu thành bản sửa; notebook chỉ lưu khi giáo viên thay (hoặc đã thay từ trước)
+    const old = DATA.builtin[LE.builtin], o = Object.assign({}, fields);
+    if (LE.cellsChanged){ o.cells = LE.cells; o.file = LE.file; } else if (old && old.cells){ o.cells = old.cells; o.file = old.file; }
+    DATA.builtin[LE.builtin] = o;
+  } else {
+    const id = v("id");
+    if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(id)) return msg(m, "Mã bài chỉ gồm chữ thường không dấu, số và dấu gạch ngang", "err");
+    if (DATA.lessons.some((l, i) => l.id === id && i !== LE.index)) return msg(m, "Mã bài đã có, hãy đổi mã khác", "err");
+    const obj = Object.assign({ id, file: LE.file || id + ".ipynb", cells: LE.cells }, fields);
+    if (LE.index === null){ DATA.lessons.unshift(obj); if (DATA.order.length) DATA.order.unshift("c-" + id); }   // bài mới hiện đầu danh sách
+    else DATA.lessons[LE.index] = obj;
+  }
   f.querySelector("[type=submit]").disabled = true; msg(m, "Đang lưu…");
   const ok = await saveData(); f.querySelector("[type=submit]").disabled = false;
-  if (!ok){ DATA.lessons = JSON.parse(backup); return msg(m, "Chưa lưu được", "err"); }
-  toast("Đã lưu bài học"); showTab("lessons");
+  if (!ok){ DATA = JSON.parse(backup); return msg(m, "Chưa lưu được", "err"); }
+  toast(LE.builtin ? "Đã lưu bài mẫu" : "Đã lưu bài học"); showTab("lessons");
 });
 
 /* ---------- sa bàn ---------- */
@@ -270,10 +316,12 @@ $("#mapList").addEventListener("click", async e => {
   const b = e.target.closest("button[data-a]"); if (!b) return;
   const i = +b.closest(".row").dataset.i, m = DATA.maps[i];
   if (b.dataset.a === "edit") return editMap(i);
-  const used = DATA.lessons.filter(l => l.map === "c-" + m.id).map(l => l.title);
-  if (!confirm(`Xoá sa bàn "${m.name}"?` + (used.length ? `\nCác bài sau sẽ chuyển về Sân trống: ${used.join(", ")}` : ""))) return;
+  const key = "c-" + m.id, ownB = Object.keys(DATA.builtin).filter(id => DATA.builtin[id].map === key);
+  const used = [...DATA.lessons.filter(l => l.map === key).map(l => l.title), ...ownB.map(id => DATA.builtin[id].title || id)];
+  if (!confirm(`Xoá sa bàn "${m.name}"?` + (used.length ? `\nCác bài sau sẽ chuyển về sa bàn khác (bài giáo viên: Sân trống, bài mẫu: sa bàn gốc): ${used.join(", ")}` : ""))) return;
   const backup = JSON.stringify(DATA);
-  DATA.maps.splice(i, 1); DATA.lessons.forEach(l => { if (l.map === "c-" + m.id) l.map = "open"; });
+  DATA.maps.splice(i, 1); DATA.lessons.forEach(l => { if (l.map === key) l.map = "open"; });
+  ownB.forEach(id => { DATA.builtin[id].map = builtinOrig(id).map; });
   if (!(await saveData())) DATA = JSON.parse(backup); else toast("Đã xoá sa bàn");
   renderMaps();
 });

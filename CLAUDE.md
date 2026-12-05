@@ -11,9 +11,12 @@ Giao tiếp với chủ dự án bằng tiếng Việt. Góp ý của học sinh
 - `app.css` – style trang học. Màu là token trên `:root` + 2 khối dark (`prefers-color-scheme` và `[data-theme=dark]`) – sửa token phải sửa cả 3 chỗ.
 - `app.js` – lab ảo, các phần theo thứ tự:
   1. Sa bàn `MAPS` (mét, hệ ROS: x tiến, y trái) 2. Mô phỏng `SIM` 3. Thư viện Python `jetbot` (`JETBOT_PY`, `SIM_JS`, `TIME_JS`)
-  4. Bài mẫu `LESSONS` + `LESSONS_EN` 5. Notebook 6. Kernel Skulpt 7. Three.js 8. Khởi động
+  4. (bài mẫu nằm ở `lessons.js`) 5. Notebook 6. Kernel Skulpt 7. Three.js 8. Khởi động
   9. Nội dung admin (`applyRemote`, mã có tiền tố `c-`, sa bàn ảnh `MAP.px` để cảm biến đọc màu, `FIELD` đổi theo `useField`)
   10. Tiêu chí hoàn thành: đo mỗi lượt chạy (`runStart/runTrack/runEnd`, `evaluateRun`), phát sự kiện `jbl:run`; `BUILTIN_META` = cấp độ + tiêu chí bài có sẵn.
+- `lessons.js` – nạp trước `app.js` (cả `index.html` lẫn `admin.html`): bài mẫu gốc `LESSONS`, `LESSONS_EN`, `BUILTIN_META` (cấp độ + tiêu chí). Mã bài mẫu (`l0`…) không đổi.
+  Giáo viên sửa / ẩn / sắp xếp / thay notebook bài mẫu ở tab Bài học → `content.json` lưu `builtin` (bản sửa theo mã) + `order` (thứ tự, gồm cả `c-<mã>`);
+  `applyRemote` dựng lại bài mẫu từ `BUILTIN_ORIG` rồi áp bản sửa (giữ nguyên đối tượng). Bài mẫu mới thêm: thêm cả `LESSONS_EN` và `BUILTIN_META`.
 - `storage.js` – nạp đầu tiên: **kho** (`createKho`, trong app là `KHO`), bài trên máy tách theo chủ (`guest` / `u:<id>`) trong IndexedDB, đọc/ghi đồng bộ qua bản sao bộ nhớ.
   Khoá: `nb` (notebook), `f:<đường dẫn>` (ổ đĩa ảo), `ds:<tên>` (bộ ảnh), `model:<tệp>`. Dữ liệu của học sinh **không** ghi thẳng vào localStorage (chỉ lựa chọn giao diện, qua `store`).
   Đổi người dùng chỉ qua `useOwner()` (app.js): ghi nốt, đổi kho, khởi động lại kernel, khôi phục notebook. Đăng nhập có bài khách → `offerAdopt()` hỏi rồi mới chuyển.
@@ -44,7 +47,7 @@ Hai bánh chủ động ở giữa, cách nhau 17 cm, bánh Ø 6.5 cm, động c
 Hằng số ở `RB` trong `app.js`; mô hình 3D ở `buildRobot()`.
 
 ## Quy ước
-- Song ngữ trang học: mọi chữ mới thêm key vào cả `I18N.vi` và `I18N.en`, dùng `t("key")`. Bài mẫu mới thêm cả `LESSONS_EN`. Trang Giáo viên chỉ tiếng Việt.
+- Song ngữ trang học: mọi chữ mới thêm key vào cả `I18N.vi` và `I18N.en`, dùng `t("key")`. Bài mẫu mới (trong `lessons.js`) thêm cả `LESSONS_EN`. Trang Giáo viên chỉ tiếng Việt.
 - Không chèn HTML chưa qua `esc()` vào `innerHTML`. **Không dùng thuộc tính `style="..."` trong HTML** (CSP chặn) – dùng class,
   hoặc `data-css` rồi `applyCss()`, hoặc gán `element.style` bằng JS.
 - Tên class dễ trùng giữa `app.css` và phần mới: `.lbl` (nhãn linh kiện, position absolute), `.hint`, `.bar`, `.meta` – đặt tên khác (`.bar-lbl`, `.a-hint`…).

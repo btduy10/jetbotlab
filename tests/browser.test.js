@@ -371,6 +371,45 @@ test("trang Giáo viên: Nhập gói tải lên là có sa bàn + thử thách d
   await page.goto(S.base + "/?lesson=c-goi-tt"); await page.waitForFunction(() => typeof CUR_LESSON !== "undefined" && CUR_LESSON && CUR_LESSON.id === "c-goi-tt", null, { timeout: 40000 });
   assert.deepEqual(await page.evaluate(() => [MAP.name, MAP.start.x, CUR_LESSON.criteria.goal, CELLS.length]), ["Sa bàn gói", -0.5, "green", 2]);
 });
+test("trang Giáo viên quản lý bài mẫu: sửa, ẩn, sắp xếp, thay notebook, khôi phục gốc; trang học áp đúng", { timeout: 240000 }, async () => {
+  await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvb@test.local", name: "gv", role: "teacher" }) }));
+  await page.goto(S.base + "/admin"); await page.waitForFunction(() => !document.querySelector("#tabs").hidden, null, { timeout: 30000 });
+  page.on("dialog", d => d.accept()); await page.evaluate(() => showTab("lessons"));
+  const rowsNow = () => page.evaluate(() => [...document.querySelectorAll("#lessonList .row")].map(r => r.dataset.k));
+  assert.deepEqual((await rowsNow()).filter(k => /^l\d+$/.test(k)).length, 17);   // đủ 17 bài mẫu trong danh sách
+  const click = (k, a) => page.evaluate(([k, a]) => document.querySelector(`#lessonList .row[data-k="${k}"] button[data-a="${a}"]`).click(), [k, a]);
+  const saved = () => page.waitForFunction(() => !document.querySelector("#toast").textContent.startsWith("Đang"), null, { timeout: 20000 }).then(() => page.waitForTimeout(800));
+  // sửa bài 2: tên, cấp độ, tiêu chí
+  await click("l2", "edit"); await page.waitForSelector("#vLessonEdit:not([hidden])");
+  assert.equal(await page.inputValue("#fLesson [name=id]"), "l2");
+  await page.fill("#fLesson [name=title]", "2. Hình vuông (GV sửa)"); await page.selectOption("#fLesson [name=level]", "2"); await page.selectOption("#fLesson [name=cGoal]", "green");
+  await page.evaluate(() => document.querySelector("#fLesson").requestSubmit()); await page.waitForSelector("#vLessons:not([hidden])"); await saved();
+  // ẩn bài 3, đưa bài 5 lên trên bài 4
+  await click("l3", "hide"); await saved(); await click("l5", "up"); await saved();
+  // thay notebook bài 1
+  await click("l1", "edit"); await page.waitForSelector("#vLessonEdit:not([hidden])");
+  const nb = { cells: [{ cell_type: "markdown", source: ["# Bài 1 của thầy"] }, { cell_type: "code", source: ["print('xin chao')"] }] };
+  await page.setInputFiles("#leFile", { name: "bai1-gv.ipynb", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(nb)) });
+  await page.waitForFunction(() => /2 ô/.test(document.querySelector("#leFileInfo").textContent));
+  await page.evaluate(() => document.querySelector("#fLesson").requestSubmit()); await page.waitForSelector("#vLessons:not([hidden])"); await saved();
+  const d = await page.evaluate(() => ({ b: DATA.builtin, order: DATA.order, rows: [...document.querySelectorAll("#lessonList .row")].map(r => r.dataset.k) }));
+  assert.equal(d.b.l2.title, "2. Hình vuông (GV sửa)"); assert.equal(d.b.l2.level, 2); assert.equal(d.b.l2.criteria.goal, "green"); assert.equal(d.b.l2.cells, undefined);
+  assert.equal(d.b.l3.hidden, true); assert.equal(d.b.l1.cells.length, 2);
+  assert.ok(d.rows.indexOf("l5") < d.rows.indexOf("l4"), d.rows.join());
+  // trang học: áp bản sửa
+  const look = () => page.evaluate(async () => { await REMOTE_READY; const ids = LESSONS.map(l => l.id), l2 = findLesson("l2");
+    return { ids, l2: [l2.title, l2.level, l2.criteria && l2.criteria.goal], l3hidden: !ids.includes("l3") && !!findLesson("l3"), l1: findLesson("l1").cells.map(c => c[1]), l1en: lessonIn(findLesson("l1"), "en").cells.map(c => c[1]) }; });
+  await page.goto(S.base + "/"); await page.waitForFunction(() => typeof REMOTE_READY !== "undefined", null, { timeout: 60000 });
+  let s = await look();
+  assert.deepEqual(s.l2, ["2. Hình vuông (GV sửa)", 2, "green"]); assert.equal(s.l3hidden, true);
+  assert.ok(s.ids.indexOf("l5") < s.ids.indexOf("l4"));
+  assert.deepEqual(s.l1, ["# Bài 1 của thầy", "print('xin chao')"]); assert.deepEqual(s.l1en, s.l1);   // notebook thầy thay dùng cho cả tiếng Anh
+  // khôi phục gốc bài 2
+  await page.goto(S.base + "/admin"); await page.waitForFunction(() => !document.querySelector("#tabs").hidden, null, { timeout: 30000 }); await page.evaluate(() => showTab("lessons"));
+  await click("l2", "reset"); await saved();
+  await page.goto(S.base + "/"); await page.waitForFunction(() => typeof REMOTE_READY !== "undefined", null, { timeout: 60000 });
+  s = await look(); assert.equal(s.l2[0], "2. Vòng lặp: đi hình vuông"); assert.equal(s.l2[1], 1);
+});
 test("giáo viên không thấy nút Vào lớp", async () => {
   await page.evaluate(async () => { await fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvz@test.local", name: "gv", role: "teacher" }) }); await loadMe(); });
   assert.equal(await page.isVisible("#bJoin"), false);
