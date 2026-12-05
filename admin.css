@@ -201,3 +201,5 @@ label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:
 .tbl.prog td.pc b.rt-C{color:var(--err)}
 /* cột số thứ tự */
 .tbl th.stt,.tbl td.stt{width:40px;text-align:right;padding-inline:6px 10px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+/* nút trên thanh tiêu đề tab (Nhập gói… + Thêm) */
+.a-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}

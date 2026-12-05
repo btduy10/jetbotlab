@@ -160,12 +160,13 @@
   </section>
 
   <section id="vLessons" hidden>
-    <div class="a-bar"><h1>Bài học</h1><button class="btn primary" id="bNewLesson">+ Thêm bài học</button></div>
+    <div class="a-bar"><h1>Bài học</h1><span class="a-acts"><button class="btn ghost" data-pack title="Nhập gói bài học / thử thách / sa bàn (.json) soạn sẵn">Nhập gói…</button><button class="btn primary" id="bNewLesson">+ Thêm bài học</button></span></div>
     <div id="lessonList" class="list"></div>
   </section>
 
   <section id="vMaps" hidden>
-    <div class="a-bar"><h1>Sa bàn</h1><button class="btn primary" id="bNewMap">+ Thêm sa bàn</button></div>
+    <div class="a-bar"><h1>Sa bàn</h1><span class="a-acts"><button class="btn ghost" data-pack title="Nhập gói bài học / thử thách / sa bàn (.json) soạn sẵn">Nhập gói…</button><button class="btn primary" id="bNewMap">+ Thêm sa bàn</button></span></div>
+    <input type="file" id="packFile" accept=".json,application/json" hidden>
     <div id="mapList" class="list"></div>
   </section>
 

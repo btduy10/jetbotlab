@@ -146,6 +146,57 @@ function editLesson(i){
   msg($("#leMsg"), ""); show("vLessonEdit");
 }
 $("#bNewLesson").onclick = () => editLesson(null);
+
+/* ---------- nhập gói soạn sẵn: một tệp .json gồm sa bàn (kèm ảnh) + bài học / thử thách, tải lên là dùng ---------- */
+// { "jetbotlab": "pack", "version": 1, "name": "...", "maps": [{ id, name, w, h, start, image: "data:image/png;base64,…", … }],
+//   "lessons": [{ id, title, map: "c-<mã sa bàn>", kind, level, criteria, file, cells: [["md"|"code", "…"], …] }] }
+$$("[data-pack]").forEach(b => b.onclick = () => { $("#packFile").value = ""; $("#packFile").click(); });
+$("#packFile").addEventListener("change", async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try { const n = await importPack(JSON.parse(await file.text())); if (n) toast(n); }
+  catch (x){ toast(x instanceof SyntaxError ? "Tệp gói không đúng định dạng JSON" : x.message); }
+});
+function checkPack(p){
+  if (!p || p.jetbotlab !== "pack" || !Array.isArray(p.maps || []) || !Array.isArray(p.lessons || [])) throw new Error("Đây không phải tệp gói JetBot Lab");
+  const maps = p.maps || [], lessons = p.lessons || [], okId = s => typeof s === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(s);
+  for (const m of maps){
+    if (!okId(m.id)) throw new Error("Mã sa bàn không hợp lệ trong gói");
+    if (typeof m.image !== "string" || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(m.image)) throw new Error(`Sa bàn "${m.name || m.id}" thiếu ảnh`);
+  }
+  for (const l of lessons){
+    if (!okId(l.id)) throw new Error("Mã bài không hợp lệ trong gói");
+    if (!Array.isArray(l.cells) || !l.cells.length) throw new Error(`Bài "${l.title || l.id}" chưa có nội dung notebook`);
+    const mid = String(l.map || "").replace(/^c-/, "");
+    if (/^c-/.test(l.map || "") && !maps.some(m => m.id === mid) && !DATA.maps.some(m => m.id === mid)) throw new Error(`Bài "${l.title || l.id}" dùng sa bàn "${mid}" không có trong gói`);
+  }
+  if (!maps.length && !lessons.length) throw new Error("Gói không có sa bàn hay bài học nào");
+  return { maps, lessons };
+}
+// data:…;base64 → Blob (không dùng fetch vì CSP connect-src không cho data:)
+function dataBlob(u){ const [h, d] = u.split(","), bin = atob(d), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: h.slice(5, h.indexOf(";")) }); }
+async function importPack(p){
+  const { maps, lessons } = checkPack(p);
+  const dupM = maps.filter(m => DATA.maps.some(x => x.id === m.id)), dupL = lessons.filter(l => DATA.lessons.some(x => x.id === l.id));
+  const what = [maps.length ? `${maps.length} sa bàn` : "", lessons.length ? `${lessons.length} bài` : ""].filter(Boolean).join(" và ");
+  const dup = [...dupM.map(m => "sa bàn " + (m.name || m.id)), ...dupL.map(l => "bài " + (l.title || l.id))];
+  if (!confirm(`Nhập gói "${p.name || "không tên"}": ${what}.` + (dup.length ? `\n\nSẽ thay bản đang có: ${dup.join(", ")}.` : "") + "\n\nTiếp tục?")) return "";
+  const before = JSON.stringify(DATA);
+  try {
+    for (let i = 0; i < maps.length; i++){
+      toast(`Đang tải ảnh sa bàn ${i + 1}/${maps.length}…`);
+      const m = Object.assign({ boxes: [], zones: [], line: { mode: "dark", tol: 80 }, start: { x: 0, y: 0, th: 0 } }, maps[i]);
+      m.image = await uploadImage(dataBlob(m.image));
+      const k = DATA.maps.findIndex(x => x.id === m.id); if (k >= 0) DATA.maps[k] = m; else DATA.maps.push(m);
+    }
+    for (const l0 of lessons){
+      const l = Object.assign({ titleEn: "", tag: "", tagEn: "", desc: "", descEn: "", hidden: false, level: 1, kind: "lesson", criteria: null, file: l0.id + ".ipynb" }, l0);
+      const k = DATA.lessons.findIndex(x => x.id === l.id); if (k >= 0) DATA.lessons[k] = l; else DATA.lessons.push(l);
+    }
+  } catch (x){ DATA = JSON.parse(before); throw x; }
+  if (!(await saveData())){ DATA = JSON.parse(before); return ""; }
+  showTab(TAB);
+  return `Đã nhập gói: ${what}`;
+}
 $("#fLesson").elements.title.addEventListener("input", e => { if (LE && !LE.idTouched) $("#fLesson").elements.id.value = uniqueId(slug(e.target.value), DATA.lessons, null); });
 $("#fLesson").elements.id.addEventListener("input", () => { if (LE) LE.idTouched = true; });
 

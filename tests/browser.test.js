@@ -350,6 +350,25 @@ test("giáo viên thấy học sinh đã chạy bao nhiêu ô code; trang chấm
   await page.evaluate(id => openAssignment(id), aid); await page.waitForFunction(() => AS.cur);
   assert.deepEqual(await page.evaluate(() => CELLS.filter(c => c.type === "code").slice(0, 3).map(c => c.ran || "")), ["ok", "err", ""]);   // mở lại bài: giữ trạng thái
 });
+test("trang Giáo viên: Nhập gói tải lên là có sa bàn + thử thách dùng được ngay", async () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const pack = { jetbotlab: "pack", version: 1, name: "Gói thử", maps: [{ id: "goi-sb", name: "Sa bàn gói", w: 2, h: 1, start: { x: -0.5, y: 0.1, th: 0 }, image: "data:image/png;base64," + png }],
+    lessons: [{ id: "goi-tt", title: "Thử thách gói", map: "c-goi-sb", kind: "challenge", level: 5, criteria: { goal: "green", maxTime: 60 }, cells: [["md", "# Đề"], ["code", "print(1)"]] }] };
+  await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvp@test.local", name: "gv", role: "teacher" }) }));
+  await page.goto(S.base + "/admin"); await page.waitForFunction(() => !document.querySelector("#tabs").hidden, null, { timeout: 30000 });
+  page.on("dialog", d => d.accept());
+  await page.setInputFiles("#packFile", { name: "goi.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pack)) });
+  await page.waitForFunction(() => DATA.lessons.some(l => l.id === "goi-tt"), null, { timeout: 30000 });
+  const d = await page.evaluate(() => ({ img: DATA.maps.find(m => m.id === "goi-sb").image, start: DATA.maps.find(m => m.id === "goi-sb").start, l: DATA.lessons.find(l => l.id === "goi-tt") }));
+  assert.match(d.img, /^\/api\/asset\?p=assets\//); assert.deepEqual(d.start, { x: -0.5, y: 0.1, th: 0 });
+  assert.deepEqual([d.l.map, d.l.kind, d.l.criteria.goal, d.l.criteria.maxTime, d.l.cells.length], ["c-goi-sb", "challenge", "green", 60, 2]);
+  // nhập lại cùng gói: thay bản cũ, không nhân đôi
+  await page.setInputFiles("#packFile", { name: "goi.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(pack)) }); await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => DATA.lessons.filter(l => l.id === "goi-tt").length + DATA.maps.filter(m => m.id === "goi-sb").length), 2);
+  // học sinh mở thử thách: đúng sa bàn, đúng điểm xuất phát, có tiêu chí
+  await page.goto(S.base + "/?lesson=c-goi-tt"); await page.waitForFunction(() => typeof CUR_LESSON !== "undefined" && CUR_LESSON && CUR_LESSON.id === "c-goi-tt", null, { timeout: 40000 });
+  assert.deepEqual(await page.evaluate(() => [MAP.name, MAP.start.x, CUR_LESSON.criteria.goal, CELLS.length]), ["Sa bàn gói", -0.5, "green", 2]);
+});
 test("giáo viên không thấy nút Vào lớp", async () => {
   await page.evaluate(async () => { await fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvz@test.local", name: "gv", role: "teacher" }) }); await loadMe(); });
   assert.equal(await page.isVisible("#bJoin"), false);
