@@ -47,7 +47,9 @@ test("mọi bài mẫu mở được", async () => {
   assert.deepEqual(bad, []);
 });
 
-test("Chạy từng ô đi qua cả ô ghi chú, bắt đầu từ ô đang chọn", async () => {
+test("nút Chạy (duy nhất) chạy từng ô, đi qua cả ô ghi chú, bắt đầu từ ô đang chọn", async () => {
+  assert.equal(await page.$("#bRun"), null);   // không còn nút Chạy tất cả
+  assert.equal((await page.textContent("#bStep")).trim(), "Chạy");
   const r = await page.evaluate(async () => {
     loadCells([["md", "# a"], ["code", "print('b')"], ["md", "c"], ["code", "print('d')"]], "t.ipynb");
     const at = [CELLS.indexOf(STEP_NEXT)], step = async () => { document.querySelector("#bStep").click(); await until(() => !K.running); at.push(CELLS.indexOf(STEP_NEXT)); };
@@ -163,7 +165,7 @@ test("bài 14 → 15 → 16: notebook gốc chạy hết, mô hình được lư
     for (let i = 0; i < 24; i++){ SIM.x = -0.4 + i*0.03; SIM.y = -0.798 + (i%5 - 2)*0.03; SIM.th = 0; const x = 112 + (i%5 - 2)*30; PF._api.vfs_write_frame(`dataset_xy/xy_${String(x).padStart(3, "0")}_112_t${i}.jpg`, aiCapture()); }
     stopAll(); openLesson("l15"); const e15 = []; runCells(CELLS); await until(() => !K.running && CELLS.filter(c => c.type === "code").every(c => c.count), 200000);
     for (const c of CELLS) if (c.out.querySelector(".err")) e15.push(c.out.textContent);
-    openLesson("l16"); homeRobot(); document.querySelector("#bRun").click(); await wait(300); await until(() => !K.running, 60000);
+    openLesson("l16"); homeRobot(); const cs = CELLS.filter(c => c.type === "code"); runCells(cs.slice(0, cs.findIndex(c => /\.observe\(/.test(c.src)) + 1)); await wait(300); await until(() => !K.running, 60000);
     const code = CELLS.filter(c => c.type === "code"), e16 = code.filter(c => c.out.querySelector(".err")).map(c => c.out.textContent);
     const sl = code[3].out.querySelector("input[type=range]"); sl.value = 0.1; sl.dispatchEvent(new Event("input", { bubbles: true }));
     const x0 = SIM.x, y0 = SIM.y; await until(() => Math.hypot(SIM.x - x0, SIM.y - y0) > 0.03, 20000); document.querySelector("#bStop").click(); await wait(600);
