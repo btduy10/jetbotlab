@@ -274,13 +274,15 @@ m2 = TRTModule()
 m2.load_state_dict(torch.load('collision_model_optimized.pth'))
 img = dataset[0][0][None, ...]
 p = F.softmax(m2(img), dim=1).flatten()
-print('PROB', round(float(p[0]) + float(p[1]), 3), 0.0 <= float(p[0]) <= 1.0)`;
+print('PROB', round(float(p[0]) + float(p[1]), 3), 0.0 <= float(p[0]) <= 1.0)
+import cv2
+print('CVT', cv2.cvtColor(camera.value, cv2.COLOR_BGR2RGB)._bgr, camera.value._bgr)`;
     loadCells([["code", train]], "t.ipynb"); await runMore(CELLS);
     return { counts, out: CELLS[0].out.textContent, err: !!CELLS[0].out.querySelector(".err") };
   });
   assert.deepEqual(r.counts, [6, 6]);
   assert.equal(r.err, false, r.out);
-  assert.match(r.out, /\['blocked', 'free'\] 12/); assert.match(r.out, /LOSS True ACC True/); assert.match(r.out, /PROB 1\.0 True/);
+  assert.match(r.out, /\['blocked', 'free'\] 12/); assert.match(r.out, /LOSS True ACC True/); assert.match(r.out, /PROB 1\.0 True/); assert.match(r.out, /CVT False True/);
 });
 
 /* ---------- giao diện ---------- */

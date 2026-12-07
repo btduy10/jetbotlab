@@ -1071,6 +1071,19 @@ from _np import ndarray, random, array, arctan2, pi
 `;
 PY["cv2.py"] = `import _pf
 
+COLOR_BGR2RGB = 4
+COLOR_RGB2BGR = 4
+
+def cvtColor(img, code, *a, **k):
+    """Đổi thứ tự kênh màu BGR <-> RGB của ảnh camera (camera.value)"""
+    if code != COLOR_BGR2RGB:
+        raise NotImplementedError('Mô phỏng chỉ hỗ trợ cv2.COLOR_BGR2RGB / cv2.COLOR_RGB2BGR')
+    if not hasattr(img, '_id') or not hasattr(img, 'copy'):
+        raise TypeError('cvtColor: cần ảnh camera (camera.value)')
+    r = img.copy()
+    r._bgr = not getattr(img, '_bgr', True)
+    return r
+
 def circle(img, center, radius, color, thickness=1, *a, **k):
     _pf.frame_circle(img._id, int(center[0]), int(center[1]), int(radius), [int(c) for c in color], int(thickness))
     return img

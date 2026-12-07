@@ -76,7 +76,7 @@ Dựa trên notebook NVIDIA JetBot V2.0 `path_following/path_following_collision
 |---|---|---|
 | 2.1 báo 0 ảnh | Chưa bấm vào ảnh camera ở Phần 1 | Chạy 1.2 và bấm vào vạch giữa đường. |
 | 4.1 báo "Không có ảnh nào trong dataset" | Chưa bấm nút ở Phần 3 | Chạy 3.1, 3.2, bấm **add free / add blocked**. |
-| Robot **chạm xe rồi mới dừng** | Ảnh *blocked* chụp quá sát xe; ngưỡng cao | Chụp lại *blocked* khi đầu robot cách xe 10–30 cm; giảm **blocked threshold** (0.8 → 0.6). |
+| Robot **chạm xe rồi mới dừng** | Ảnh *blocked* chụp quá sát xe; ngưỡng cao | Chụp lại *blocked* khi đầu robot cách xe 10–30 cm; giảm **blocked threshold** (mặc định 0.5, thử 0.4). Nhìn thanh **blocked** khi robot đứng trước xe và khi đường trống, chọn ngưỡng ở giữa. |
 | Robot dừng giữa đường trống | Thiếu ảnh *free* ở chỗ đó (khúc cua, nhánh nối) | Thu thêm *free* đúng chỗ đó, huấn luyện lại Phần 4; tăng ngưỡng một chút. |
 | Robot rẽ vào nhánh nối | Ít ảnh ở chỗ nhánh, hoặc bấm nhầm vào nhánh | Phần 1: thu thêm ở chỗ nhánh, luôn bấm vào đường vòng; chạy lại Phần 2. |
 | Robot lắc qua lại | Hệ số lái lớn | Giảm **steering gain**, tăng nhẹ **steering kd**. |
@@ -86,5 +86,7 @@ Dựa trên notebook NVIDIA JetBot V2.0 `path_following/path_following_collision
 
 - Trình duyệt không có GPU nên JetBot Lab thay `resnet18` bằng mạng tích chập nhỏ (ảnh 24×24); code giữ như bản gốc NVIDIA. Thời gian huấn luyện đo trên máy kiểm thử: Phần 2 (70 ảnh, 70 vòng) khoảng **5 phút**; Phần 4 (~95 ảnh, 15 vòng) khoảng **2 phút**. Máy học sinh có thể nhanh hoặc chậm hơn.
 - So với notebook gốc: ảnh đi theo đường lưu ở `dataset_xy_ugv` (không lẫn ảnh Bài 14); bỏ phần nén zip và xoá `.ipynb_checkpoints` (chỉ có trên Jupyter thật); tập kiểm tra tránh vật cản là 20% số ảnh (bản gốc cố định 50 ảnh); 15 vòng huấn luyện tránh vật cản (bản gốc 30); lớp cuối 2 đầu ra (free / blocked); thêm ô **5.6 tự dừng khi về ĐÍCH**.
+- Ảnh camera (`camera.value`) là BGR, còn mô hình tránh vật cản học từ ảnh `.jpg` RGB: Phần 5 dùng `preprocess_collision` (`cv2.cvtColor(..., cv2.COLOR_BGR2RGB)`) để mô hình thấy đúng màu xe. Ngưỡng **blocked threshold** mặc định 0.5 (như `collision_avoidance/run_model.ipynb` của NVIDIA; notebook gộp gốc để 0.8, mạng nhỏ trên sa bàn ảo ít khi tự tin tới mức đó).
+- Đã chạy thử trọn 5 phần trên sa bàn ảo (bỏ xe khi thu ảnh đường, đặt xe khi thu free/blocked): robot dừng trước cả 4 xe, cách 19–30 cm, 0 va chạm, về ĐÍCH, đạt tiêu chí.
 - Phần 2 ghi đè `path_following_model_optimized.pth` của Bài 15 (cùng tên tệp như bản gốc). Muốn chạy lại Bài 16 trên đường cũ thì chạy lại Bài 15.
 - Trên JetBot thật: dùng lại nguyên notebook, thay "nhấc xe" bằng đặt / lấy xe đồ chơi trên đường.
