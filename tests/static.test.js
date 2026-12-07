@@ -39,3 +39,11 @@ test("CSS: mọi biến màu đang dùng đều được khai báo", () => {
   for (const m of js.matchAll(/setProperty\("(--[\w-]+)"/g)) def.add(m[1]);
   assert.deepEqual([...used].filter(v => !def.has(v)), []);
 });
+
+test("khung màu ghi chú: > **Kiến thức:** / **Lưu ý:** / **Mẹo:** / **Cảnh báo:** / **Trên sa bàn ảo:**", () => {
+  const src = /function calloutKind\(line\)\{[\s\S]*?\n\}/.exec(read("app.js"))[0];
+  const kind = vm.runInNewContext(src + "\n;calloutKind");
+  const cases = { "**Kiến thức:** hồi quy": "know", "**Lý thuyết** abc": "know", "💡 **Mẹo:** x": "tip", "**Lưu ý:** x": "note", "**Cảnh báo:** x": "warn",
+    "**Trên sa bàn ảo:** x": "sim", "**In the simulator:** x": "sim", "**Nhấc xe** x": "", "Không có nhãn": "", "*nghiêng*": "" };
+  for (const [line, k] of Object.entries(cases)) assert.equal(kind(line), k, line);
+});

@@ -618,6 +618,16 @@ function mdRender(src, att){
   const prevAtt = MD_ATT; MD_ATT = att || null;
   try { return mdBlocks(src); } finally { MD_ATT = prevAtt; }
 }
+// Khung màu cho trích dẫn mở đầu bằng nhãn in đậm: > **Kiến thức:** / **Lưu ý:** / **Mẹo:** / **Cảnh báo:** / **Trên sa bàn ảo:**
+function calloutKind(line){
+  const m = /^\s*(?:\p{Extended_Pictographic}️?\s*)?\*\*([^*]{2,40}?)\*\*/u.exec(line); if (!m) return "";
+  const k = m[1].toLowerCase().replace(/[\s:：.!]+$/u, "").trim();
+  return /^(kiến thức|lý thuyết|lí thuyết|ghi nhớ|theory|key idea|remember)/.test(k) ? "know"
+    : /^(lưu ý|chú ý|note)/.test(k) ? "note"
+    : /^(mẹo|gợi ý|tip|hint)/.test(k) ? "tip"
+    : /^(cảnh báo|nguy hiểm|warning|caution)/.test(k) ? "warn"
+    : /^(trên sa bàn ảo|in the simulator|on the virtual)/.test(k) ? "sim" : "";
+}
 function mdBlocks(src){
   const lines = src.replace(/\r/g, "").split("\n"); let html = "", i = 0;
   const HTML_LINE = /^\s*(<\/?[a-zA-Z][^<>]*>\s*)+$/;
@@ -639,7 +649,8 @@ function mdBlocks(src){
     if (h){ html += `<h${h[1].length}>${mdInline(h[2])}</h${h[1].length}>`; i++; continue; }
     if (/^\s*>/.test(l)){
       const q = []; while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*> ?/, ""));
-      html += "<blockquote>" + mdBlocks(q.join("\n")) + "</blockquote>"; continue;
+      const kind = calloutKind(q.find(s => s.trim()) || "");   // "> **Kiến thức:** …" → khung màu
+      html += `<blockquote${kind ? ` class="co co-${kind}"` : ""}>` + mdBlocks(q.join("\n")) + "</blockquote>"; continue;
     }
     if (isTable(i)){
       const head = cellsOf(lines[i]), al = cellsOf(lines[i + 1]).map(c => /^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : ""); i += 2;

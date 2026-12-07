@@ -13,6 +13,7 @@ img{max-width:100%}
   --kw:#7b3fa0; --str:#a14a12; --num:#1a64ad; --com:#666d78; --fn:#08766a; --bi:#b02c66;
   --err:#c4312a; --err-bg:#fdf0ef; --warn:#935c00; --run:#9a6400; --ok:#23803a;
   --scene:#e8ebef;
+  --paper:#fbfaf7; --md-ink:#262b31;
   --note-bg:#fffaeb; --note-line:#f0dfa3; --note-ink:#8a5d00;
   --hl:#e97132; --hl-ink:#b04a12; --hl-soft:#fdf1ea; --hl-line:#f3c3a6; --info:#2862bd; --info-soft:#edf3fd; --info-line:#bcd2f5;
   --accent-hover:#6aa600; --focus:#4a8a00; --line-strong:#c9cdd4; --on-solid:#ffffff; --track:rgb(16 24 40 / .08);
@@ -35,7 +36,7 @@ img{max-width:100%}
   --hl:#f0854b; --hl-ink:#f6a477; --hl-soft:#2a1c13; --hl-line:#6b4126; --info:#8db8f7; --info-soft:#141f30; --info-line:#2f4a72;
   --accent-hover:#9fe02b; --focus:#8fd11a; --line-strong:#3c4a41; --on-solid:#0b120d; --track:rgb(255 255 255 / .09);
   --note-line-strong:#7d6a33;
-  --scene:#0e1411; --note-bg:#1f1b10; --note-line:#4d4222; --note-ink:#e2c26a; --sh-1:0 1px 2px rgb(0 0 0 / .4); --sh-2:0 1px 3px rgb(0 0 0 / .4), 0 8px 24px -6px rgb(0 0 0 / .55); color-scheme:dark;
+  --scene:#0e1411; --paper:#131a16; --md-ink:#d6dfd9; --note-bg:#1f1b10; --note-line:#4d4222; --note-ink:#e2c26a; --sh-1:0 1px 2px rgb(0 0 0 / .4); --sh-2:0 1px 3px rgb(0 0 0 / .4), 0 8px 24px -6px rgb(0 0 0 / .55); color-scheme:dark;
 }}
 :root[data-theme="dark"]{
   --bg:#0c110e; --panel:#131a16; --panel-2:#18201b; --line:#27322b; --line-2:#1f2923;
@@ -47,7 +48,7 @@ img{max-width:100%}
   --hl:#f0854b; --hl-ink:#f6a477; --hl-soft:#2a1c13; --hl-line:#6b4126; --info:#8db8f7; --info-soft:#141f30; --info-line:#2f4a72;
   --accent-hover:#9fe02b; --focus:#8fd11a; --line-strong:#3c4a41; --on-solid:#0b120d; --track:rgb(255 255 255 / .09);
   --note-line-strong:#7d6a33;
-  --scene:#0e1411; --note-bg:#1f1b10; --note-line:#4d4222; --note-ink:#e2c26a; --sh-1:0 1px 2px rgb(0 0 0 / .4); --sh-2:0 1px 3px rgb(0 0 0 / .4), 0 8px 24px -6px rgb(0 0 0 / .55); color-scheme:dark;
+  --scene:#0e1411; --paper:#131a16; --md-ink:#d6dfd9; --note-bg:#1f1b10; --note-line:#4d4222; --note-ink:#e2c26a; --sh-1:0 1px 2px rgb(0 0 0 / .4); --sh-2:0 1px 3px rgb(0 0 0 / .4), 0 8px 24px -6px rgb(0 0 0 / .55); color-scheme:dark;
 }
 html,body{height:100%}
 body{background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:14px;overflow:hidden}
@@ -683,4 +684,29 @@ input[type=file]{display:none}
 .cell.rv-no .gut::after,.cell.rv-err .gut::after{font:600 10px var(--f-ui);white-space:nowrap;padding:1px 4px;border-radius:var(--r-s)}
 .cell.rv-no .gut::after{content:"chưa chạy";color:var(--warn);background:color-mix(in srgb, var(--warn) 12%, transparent)}
 .cell.rv-err .gut::after{content:"lỗi";color:var(--err);background:var(--err-bg)}
+/* nút bấm trong notebook (ipywidgets.Button) */
+.pfw-btn{font:600 12.5px var(--f-ui);min-height:34px;padding:0 14px;border-radius:var(--r-s);border:1px solid var(--line);background:var(--panel);color:var(--fg);cursor:pointer}
+.pfw-btn:hover{background:var(--panel-2)}
+.pfw-btn:active{transform:translateY(1px)}
+.pfw-btn.success{background:var(--ok);border-color:transparent;color:var(--panel)}
+.pfw-btn.danger{background:var(--err);border-color:transparent;color:var(--panel)}
+.pfw-btn.success:hover,.pfw-btn.danger:hover{filter:brightness(1.08)}
+/* Notebook dễ nhìn khi đọc lâu: nền giấy ngà (bớt chói hơn trắng tinh), chữ xám đậm thay đen tuyền, tiêu đề mục có màu */
+.cells{background:var(--paper)}
+.md{color:var(--md-ink)}
+.md h1,.md strong{color:var(--fg)}
+.md h2,.md h3{color:var(--accent-ink)}
+/* Khung màu cho trích dẫn có nhãn: > **Kiến thức:** / **Lưu ý:** / **Mẹo:** / **Cảnh báo:** / **Trên sa bàn ảo:** */
+.md blockquote.co{margin:10px 0;padding:8px 14px 8px 12px;border-left:4px solid;border-radius:0 var(--r) var(--r) 0;color:var(--md-ink)}
+.md blockquote.co > p:first-child > strong:first-child{margin-right:2px}
+.md blockquote.co-know{background:var(--info-soft);border-left-color:var(--info)}
+.md blockquote.co-know > p:first-child > strong:first-child{color:var(--info)}
+.md blockquote.co-note{background:var(--note-bg);border-left-color:var(--note-line-strong)}
+.md blockquote.co-note > p:first-child > strong:first-child{color:var(--note-ink)}
+.md blockquote.co-tip{background:var(--accent-soft);border-left-color:var(--accent)}
+.md blockquote.co-tip > p:first-child > strong:first-child{color:var(--accent-ink)}
+.md blockquote.co-warn{background:var(--err-bg);border-left-color:var(--err)}
+.md blockquote.co-warn > p:first-child > strong:first-child{color:var(--err)}
+.md blockquote.co-sim{background:var(--panel-2);border-left-color:var(--line-strong)}
+.md blockquote.co-sim > p:first-child > strong:first-child{color:var(--muted)}
 

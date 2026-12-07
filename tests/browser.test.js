@@ -174,6 +174,115 @@ test("bài 14 → 15 → 16: notebook gốc chạy hết, mô hình được lư
   assert.deepEqual(r.e15, []); assert.deepEqual(r.e16, []); assert.equal(r.pth.length, 2); assert.equal(r.cmd, "0,0");
 });
 
+test("tránh vật cản kiểu NVIDIA: nút add free/blocked lưu ảnh, ImageFolder + cross_entropy huấn luyện, softmax ra xác suất", { timeout: 240000 }, async () => {
+  const r = await page.evaluate(async () => {
+    const collect = `import ipywidgets.widgets as widgets
+from IPython.display import display
+from jetbot import Camera, bgr8_to_jpeg
+import traitlets
+import os
+from uuid import uuid1
+
+blocked_dir = 'dataset/blocked'
+free_dir = 'dataset/free'
+try:
+    os.makedirs(free_dir)
+    os.makedirs(blocked_dir)
+except FileExistsError:
+    print('Directories not created because they already exist')
+
+camera = Camera.instance(width=224, height=224)
+image = widgets.Image(format='jpeg', width=224, height=224)
+camera_link = traitlets.dlink((camera, 'value'), (image, 'value'), transform=bgr8_to_jpeg)
+
+def save_snapshot(directory):
+    image_path = os.path.join(directory, str(uuid1()) + '.jpg')
+    with open(image_path, 'wb') as f:
+        f.write(image.value)
+
+def save_free():
+    save_snapshot(free_dir)
+    free_count.value = len(os.listdir(free_dir))
+
+def save_blocked():
+    save_snapshot(blocked_dir)
+    blocked_count.value = len(os.listdir(blocked_dir))
+
+button_layout = widgets.Layout(width='128px', height='64px')
+free_button = widgets.Button(description='add free', button_style='success', layout=button_layout)
+blocked_button = widgets.Button(description='add blocked', button_style='danger', layout=button_layout)
+free_count = widgets.IntText(layout=button_layout, value=len(os.listdir(free_dir)))
+blocked_count = widgets.IntText(layout=button_layout, value=len(os.listdir(blocked_dir)))
+free_button.on_click(lambda x: save_free())
+blocked_button.on_click(lambda x: save_blocked())
+display(image)
+display(widgets.HBox([free_count, free_button]))
+display(widgets.HBox([blocked_count, blocked_button]))`;
+    setMap("arena"); homeRobot(); loadCells([["code", collect]], "c.ipynb"); await runMore(CELLS);
+    const btn = t => [...CELLS[0].out.querySelectorAll(".pfw-btn")].find(b => b.textContent === t);
+    for (let i = 0; i < 6; i++){ SIM.x = -0.7 + i*0.05; btn("add free").click(); await until(() => !RUN.busy); await wait(120); }
+    for (let i = 0; i < 6; i++){ SIM.x = 0.5 + i*0.02; btn("add blocked").click(); await until(() => !RUN.busy); await wait(120); }
+    await wait(400);
+    const counts = [PF._api.vfs_glob("dataset/free/*.jpg").length, PF._api.vfs_glob("dataset/blocked/*.jpg").length];
+    const train = `import torch
+import torch.optim as optim
+import torch.nn.functional as F
+import torchvision
+import torchvision.datasets as datasets
+import torchvision.models as models
+import torchvision.transforms as transforms
+from torch2trt import torch2trt
+
+dataset = datasets.ImageFolder('dataset', transforms.Compose([
+    transforms.ColorJitter(0.1, 0.1, 0.1, 0.1),
+    transforms.Resize((224, 224)),
+    transforms.ToTensor(),
+    transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
+]))
+print(dataset.classes, len(dataset))
+train_dataset, test_dataset = torch.utils.data.random_split(dataset, [len(dataset) - 4, 4])
+train_loader = torch.utils.data.DataLoader(train_dataset, batch_size=4, shuffle=True, num_workers=0)
+test_loader = torch.utils.data.DataLoader(test_dataset, batch_size=4, shuffle=True, num_workers=0)
+model = models.resnet18(pretrained=True)
+model.fc = torch.nn.Linear(512, 2)
+device = torch.device('cuda')
+model = model.to(device)
+optimizer = optim.SGD(model.parameters(), lr=0.001, momentum=0.9)
+losses = []
+for epoch in range(4):
+    total = 0.0
+    for images, labels in iter(train_loader):
+        optimizer.zero_grad()
+        outputs = model(images)
+        loss = F.cross_entropy(outputs, labels)
+        loss.backward()
+        optimizer.step()
+        total += float(loss)
+    losses.append(total)
+    test_error_count = 0.0
+    for images, labels in iter(test_loader):
+        outputs = model(images)
+        test_error_count += float(torch.sum(torch.abs(labels - outputs.argmax(1))))
+    test_accuracy = 1.0 - float(test_error_count) / float(len(test_dataset))
+print('LOSS', losses[0] > losses[-1], 'ACC', 0.0 <= test_accuracy <= 1.0)
+torch.save(model.state_dict(), 'collision_model_unoptimized.pth')
+data = torch.zeros((1, 3, 224, 224)).cuda().half()
+model_trt = torch2trt(model.cuda().eval().half(), [data], fp16_mode=True)
+torch.save(model_trt.state_dict(), 'collision_model_optimized.pth')
+from torch2trt import TRTModule
+m2 = TRTModule()
+m2.load_state_dict(torch.load('collision_model_optimized.pth'))
+img = dataset[0][0][None, ...]
+p = F.softmax(m2(img), dim=1).flatten()
+print('PROB', round(float(p[0]) + float(p[1]), 3), 0.0 <= float(p[0]) <= 1.0)`;
+    loadCells([["code", train]], "t.ipynb"); await runMore(CELLS);
+    return { counts, out: CELLS[0].out.textContent, err: !!CELLS[0].out.querySelector(".err") };
+  });
+  assert.deepEqual(r.counts, [6, 6]);
+  assert.equal(r.err, false, r.out);
+  assert.match(r.out, /\['blocked', 'free'\] 12/); assert.match(r.out, /LOSS True ACC True/); assert.match(r.out, /PROB 1\.0 True/);
+});
+
 /* ---------- giao diện ---------- */
 for (const [w, h] of [[375, 812], [768, 1024], [1180, 760], [1440, 860]])
   test(`không tràn ngang ở ${w}px`, async () => {

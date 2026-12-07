@@ -251,6 +251,29 @@ function mse(oid, lid){
   for (let i = 0; i < n; i++){ const e = o.d[i] - l.d[i]; s += e*e; g[i] = 2*e/n; }
   return T(Float32Array.of(s/n), [], { back: { cache: o.cache, g } });
 }
+// Phân loại (tránh vật cản): đầu ra [B, C], nhãn [B] là chỉ số lớp 0…C-1 (ImageFolder: blocked = 0, free = 1)
+function rowsOf(t){ const C = t.s.length > 1 ? t.s[t.s.length - 1] : t.d.length; return { C, B: t.d.length / C }; }
+function softmaxRows(d, B, C){
+  const p = new Float32Array(d.length);
+  for (let b = 0; b < B; b++){
+    let m = -Infinity; for (let k = 0; k < C; k++) m = Math.max(m, d[b*C + k]);
+    let s = 0; for (let k = 0; k < C; k++){ const e = Math.exp(d[b*C + k] - m); p[b*C + k] = e; s += e; }
+    for (let k = 0; k < C; k++) p[b*C + k] /= s;
+  }
+  return p;
+}
+function ce(oid, lid){
+  const o = get(oid), l = get(lid), { C, B } = rowsOf(o);
+  if (l.d.length !== B) throw new Error(`cross_entropy: ${B} ảnh nhưng ${l.d.length} nhãn`);
+  const p = softmaxRows(o.d, B, C), g = new Float32Array(o.d.length); let s = 0;
+  for (let b = 0; b < B; b++){
+    const y = Math.round(l.d[b]); if (!(y >= 0 && y < C)) throw new Error(`cross_entropy: nhãn ${l.d[b]} ngoài khoảng 0…${C - 1} (mô hình có ${C} đầu ra)`);
+    s -= Math.log(Math.max(p[b*C + y], 1e-12));
+    for (let k = 0; k < C; k++) g[b*C + k] = (p[b*C + k] - (k === y ? 1 : 0))/B;
+  }
+  return T(Float32Array.of(s/B), [], { back: { cache: o.cache, g } });
+}
+function tArgmax(id){ const t = get(id), { C, B } = rowsOf(t), o = new Float32Array(B); for (let b = 0; b < B; b++){ let k0 = 0; for (let k = 1; k < C; k++) if (t.d[b*C + k] > t.d[b*C + k0]) k0 = k; o[b] = k0; } return T(o, [B]); }
 function backward(lid){
   const L = get(lid); if (!L.back || !L.back.cache) throw new Error("backward(): giá trị loss này không gắn với mô hình nào");
   const { cache, g } = L.back, m = get(cache.mid), out = m.out;
@@ -324,6 +347,9 @@ function wEl(id){
     const inp = mk("input"); inp.type = "range"; inp.min = o.min === undefined ? 0 : o.min; inp.max = o.max === undefined ? (w.kind === "intslider" ? 100 : 10) : o.max; inp.step = o.step === undefined ? (w.kind === "intslider" ? 1 : 0.1) : o.step;
     if (w.v === null) w.v = +inp.min; inp.value = w.v; const r = mk("span", "readout");
     inp.addEventListener("input", () => { w.v = +inp.value; r.textContent = fmtNum(w); }); el.append(s, inp, r); r.textContent = fmtNum(w);
+  } else if (w.kind === "button"){
+    el = mk("button", "pfw-btn" + (o.button_style ? " " + o.button_style : "")); el.type = "button"; el.textContent = o.description || "";
+    el.addEventListener("click", () => { if (w.click) callPy(w.click, [w.self, Sk.builtin.none.none$, Sk.builtin.none.none$], w.cell).catch(() => {}); });
   } else if (w.kind === "html" || w.kind === "label"){
     el = mk("div", "pfw-html"); if (w.kind === "html") el.innerHTML = safeHtml(w.v || ""); else el.textContent = w.v || "";
   } else {
@@ -459,7 +485,9 @@ PF._api = {
   t_view: (id, shape) => { const a = get(id); return T(a.d, shape, { img: a.img, cache: a.cache, back: a.back }); },
   t_flip0: tFlip0, t_op: (id, op, other, scalar) => tOp(id, op, other || 0, scalar), t_normalize: tNormalize, t_stack: tStack,
   // mô hình
-  m_new: out => mNew(out), m_forward: mForward, mse_loss: mse, backward: backward, opt_new: optNew, opt_zero: optZero, opt_step: optStep,
+  m_new: out => mNew(out), m_forward: mForward, mse_loss: mse, ce_loss: ce, backward: backward,
+  t_softmax: id => { const t = get(id), { C, B } = rowsOf(t); return T(softmaxRows(t.d, B, C), t.s.slice()); }, t_argmax: tArgmax,
+  t_abs: id => { const t = get(id); return T(t.d.map(Math.abs), t.s.slice()); }, t_sum: id => T(Float32Array.of(get(id).d.reduce((a, b) => a + b, 0)), []), opt_new: optNew, opt_zero: optZero, opt_step: optStep,
   m_state: mState, m_load: mLoad, m_from_state: mFromState, m_out: id => get(id).out,
   // widget
   w_new: (kind, o) => wNew(kind, o), w_set: wSet, w_get: (id, key) => { const w = PF.widgets.get(id); return key === "value" ? w.v : w.o[key]; },
@@ -571,6 +599,15 @@ class Tensor(object):
             if len(s) == 1:
                 return _pf.t_item(self._t, key[0])
         raise IndexError("Mô phỏng chỉ hỗ trợ x[None, ...] và x[:, None, None]")
+    def argmax(self, dim=None, *a, **k):
+        return Tensor(_t=_pf.t_argmax(self._t))
+    def flatten(self, *a, **k):
+        return Tensor(_t=_pf.t_view(self._t, [self.numel()]))
+    def sum(self, *a, **k):
+        return Tensor(_t=_pf.t_sum(self._t))
+    def abs(self):
+        return Tensor(_t=_pf.t_abs(self._t))
+    __abs__ = abs
     def backward(self):
         _pf.backward(self._t)
     def __repr__(self):
@@ -684,6 +721,19 @@ def mse_loss(input, target, *a, **k):
 def relu(x, *a, **k):
     return x
 
+# phân loại (tránh vật cản): softmax + cross-entropy
+def cross_entropy(input, target, *a, **k):
+    return Tensor(_t=_pf.ce_loss(input._t, target._t))
+
+def softmax(x, dim=None, *a, **k):
+    return Tensor(_t=_pf.t_softmax(x._t))
+
+def _abs(x):
+    return Tensor(_t=_pf.t_abs(x._t))
+
+def _sum(x, *a, **k):
+    return Tensor(_t=_pf.t_sum(x._t))
+
 class Adam(object):
     def __init__(self, params, lr=0.001, **kw):
         p = list(params)
@@ -759,7 +809,10 @@ class _LoaderIter(object):
             items.append(self.loader.dataset[i])
         cols = []
         for j in range(len(items[0])):
-            cols.append(stack([it[j] for it in items]))
+            if isinstance(items[0][j], (int, float)):
+                cols.append(Tensor([float(it[j]) for it in items]))   # nhãn lớp (ImageFolder)
+            else:
+                cols.append(stack([it[j] for it in items]))
         return tuple(cols)
     next = __next__
 `;
@@ -774,11 +827,13 @@ class _NS(object):
 
 # torch.utils.data dùng được ngay sau "import torch" (như PyTorch thật)
 utils = _NS(data=_NS(Dataset=_c.Dataset, DataLoader=_c.DataLoader, Subset=_c.Subset, random_split=_c.random_split))
+abs = _c._abs
+sum = _c._sum
 __version__ = '1.10.0 (mô phỏng JetBot Lab)'
 `;
 PY["torch/nn/__init__.py"] = `from _torchcore import Module, Linear
 `;
-PY["torch/nn/functional.py"] = `from _torchcore import mse_loss, relu\n`;
+PY["torch/nn/functional.py"] = `from _torchcore import mse_loss, relu, cross_entropy, softmax\n`;
 PY["torch/optim.py"] = `from _torchcore import Adam, SGD\n`;
 PY["torchvision/__init__.py"] = `__version__ = '0.11.0 (mô phỏng)'
 `;
@@ -794,9 +849,35 @@ PY["torchvision/models.py"] = `from _tvm import *
 `;
 PY["torchvision/datasets.py"] = `from _tvd import *
 `;
-PY["_tvd.py"] = `class ImageFolder(object):
-    def __init__(self, *a, **k):
-        raise NotImplementedError('ImageFolder chưa có trong mô phỏng: dùng Dataset tự viết như bài path following')
+PY["_tvd.py"] = `import os
+import _pil
+
+class ImageFolder(object):
+    """Mỗi lớp là một thư mục con của root (VD: dataset/blocked, dataset/free); nhãn = thứ tự tên thư mục (blocked = 0, free = 1)"""
+    def __init__(self, root, transform=None, *a, **k):
+        self.root = str(root)
+        self.transform = transform
+        if not os.path.isdir(self.root):
+            raise FileNotFoundError('Không có thư mục ' + self.root)
+        self.classes = sorted([d for d in os.listdir(self.root) if os.path.isdir(os.path.join(self.root, d)) and not d.startswith('.')])
+        self.class_to_idx = dict((c, i) for i, c in enumerate(self.classes))
+        self.samples = []
+        for c in self.classes:
+            for f in sorted(os.listdir(os.path.join(self.root, c))):
+                if f.lower().endswith(('.jpg', '.jpeg', '.png')):
+                    self.samples.append((os.path.join(self.root, c, f), self.class_to_idx[c]))
+        if not self.samples:
+            raise RuntimeError('Không có ảnh nào trong ' + self.root + ': mỗi lớp là một thư mục con chứa ảnh .jpg')
+        self.imgs = self.samples
+        self.targets = [s[1] for s in self.samples]
+    def __len__(self):
+        return len(self.samples)
+    def __getitem__(self, i):
+        path, label = self.samples[i]
+        img = _pil.open(path)
+        if self.transform is not None:
+            img = self.transform(img)
+        return img, label
 `;
 PY["_tvt.py"] = `import _pf
 import _pil
@@ -1206,15 +1287,31 @@ class VBox(Box):
 class HBox(Box):
     _kind = 'hbox'
 
+class Button(Widget):
+    """Nút bấm: on_click(hàm) → mỗi lần bấm gọi hàm(nút)"""
+    _kind = 'button'
+    def __init__(self, description='', button_style='', layout=None, **kw):
+        Widget.__init__(self, description=str(description), button_style=str(button_style))
+        self._clicks = []
+    def on_click(self, callback, remove=False):
+        if remove:
+            self._clicks = [c for c in self._clicks if c is not callback]
+        else:
+            self._clicks.append(callback)
+        _pf.w_on_click(self._wid, self._fire if self._clicks else None, self)
+    def _fire(self, b, content, buffers):
+        for c in list(self._clicks):
+            c(self)
+
 class Layout(object):
     def __init__(self, **kw):
         pass
 
 `;
 PY["ipywidgets/__init__.py"] = `from _ipyw import *
-from _ipyw import Widget, DOMWidget, Image, IntText, FloatText, FloatSlider, IntSlider, HTML, Label, Box, VBox, HBox, Layout
+from _ipyw import Widget, DOMWidget, Image, IntText, FloatText, FloatSlider, IntSlider, HTML, Label, Box, VBox, HBox, Layout, Button
 `;
-PY["ipywidgets/widgets.py"] = `from _ipyw import Widget, DOMWidget, Image, IntText, FloatText, FloatSlider, IntSlider, HTML, Label, Box, VBox, HBox, Layout\n`;
+PY["ipywidgets/widgets.py"] = `from _ipyw import Widget, DOMWidget, Image, IntText, FloatText, FloatSlider, IntSlider, HTML, Label, Box, VBox, HBox, Layout, Button\n`;
 PY["jupyter_clickable_image_widget.py"] = `import _pf
 from _ipyw import Image
 
