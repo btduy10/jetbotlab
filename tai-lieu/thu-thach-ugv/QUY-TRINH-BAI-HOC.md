@@ -17,7 +17,7 @@ Dựa trên notebook NVIDIA JetBot V2.0 `path_following/path_following_collision
 |---|---|---|---|
 | 1 | Thu dữ liệu **đi theo đường** | Kéo robot tới nhiều chỗ, bấm vào vạch giữa đường trên ảnh camera (60–100 ảnh) | `dataset_xy_ugv` |
 | 2 | Huấn luyện **đi theo đường** (hồi quy x, y) | Chạy các ô, đọc loss | `path_following_model_optimized.pth` |
-| 3 | Thu dữ liệu **tránh vật cản** | Nút **add blocked** (~40, đầu robot cách xe 10–30 cm), **add free** (~40, đường trống) | `dataset/blocked`, `dataset/free` |
+| 3 | Thu dữ liệu **tránh vật cản** | Nút **add blocked** (~40, đầu robot cách xe 10–30 cm), **add free** (~40, đường trống) | `dataset_ugv/blocked`, `dataset_ugv/free` |
 | 4 | Huấn luyện **tránh vật cản** (phân loại free / blocked) | Chạy các ô, đọc độ chính xác | `collision_model_optimized.pth` |
 | 5 | **Chạy kết hợp** hai mô hình | Kéo speed gain; robot dừng trước xe → **bấm vào xe** (Sửa vật cản) để nhấc ra → robot chạy tiếp; tự dừng ở ĐÍCH | Lượt chạy ★ |
 | 6 *(mở rộng)* | **Vượt xe** không cần nhấc xe | Chạy 6.1, 6.2: bị chặn → Lidar tiếp cận tới 33 cm → lách trái 45° → đi song song → về làn (IMU đo góc, encoder đo quãng đường); chỉnh `SIDE_DIST`, `PASS_DIST`… | Lượt chạy ★ không cần nhấc xe |
@@ -49,7 +49,7 @@ Dựa trên notebook NVIDIA JetBot V2.0 `path_following/path_following_collision
 | Thời gian | Hoạt động | Sản phẩm |
 |---|---|---|
 | 5' | GV giải thích **free / blocked** và `ImageFolder`: tên thư mục là nhãn (`blocked` = 0, `free` = 1). | |
-| 20' | **Phần 3:** chạy 3.1, 3.2. **add blocked ~40 ảnh:** robot trước mỗi xe, **đầu robot cách xe 10–30 cm**, thẳng và hơi chéo (không để sát chạm xe). **add free ~40 ảnh:** đường trống, khúc cua, nhánh nối, xe ở xa. Hai lớp gần bằng nhau. | `dataset/free`, `dataset/blocked` |
+| 20' | **Phần 3:** chạy 3.1, 3.2. **add blocked ~40 ảnh:** robot trước mỗi xe, **đầu robot cách xe 10–30 cm**, thẳng và hơi chéo (không để sát chạm xe). **add free ~40 ảnh:** đường trống, khúc cua, nhánh nối, xe ở xa. Hai lớp gần bằng nhau. | `dataset_ugv/free`, `dataset_ugv/blocked` |
 | 12' | **Phần 4:** chạy 4.1 → 4.5. Đọc độ chính xác từng vòng (dòng `epoch: accuracy`). | `collision_model_optimized.pth` |
 | 8' | **Thảo luận:** độ chính xác bao nhiêu? Ảnh nào dễ nhầm? Vì sao chụp *blocked* ở cự ly nào thì robot dừng ở cự ly đó? | |
 
