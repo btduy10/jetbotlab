@@ -90,3 +90,14 @@ const LESSONS_EN = {"l0": {"tag": "Lesson", "title": "0. Lesson: Collision avoid
 // Cấp độ + tiêu chí của bài có sẵn
 const BUILTIN_META = { l0: [5], l1: [1], l2: [1], l3: [1], l4: [2], l5: [2], l10: [2], l6: [3],
   l7: [3, { goal: "green", maxCollisions: 3, refTime: 40 }], l8: [4], l9: [4, { goal: "green" }], l11: [5], l12: [5], l13: [5, { stayInside: true, maxCollisions: 0 }], l14: [5], l15: [5], l16: [5] };
+
+// Sắp bài theo thứ tự giáo viên đã chọn (content.json: order). Dùng chung cho trang học và trang Giáo viên.
+// Bài giáo viên tạo / nhập gói (c-…) chưa có trong order: xếp ngay sau bài giáo viên cuối cùng đã có (chưa có bài nào thì lên đầu);
+// bài mẫu chưa có trong order: cuối danh sách.
+function orderLessons(items, keyOf, ord){
+  if (!Array.isArray(ord) || !ord.length) return items;
+  const keys = new Set(items.map(keyOf)), at = new Map(ord.filter(k => keys.has(k)).map((k, i) => [k, i]));
+  let lastC = -1; for (const [k, i] of at) if (k.startsWith("c-") && i > lastC) lastC = i;
+  return items.map((it, n) => { const k = keyOf(it), i = at.get(k); return [i !== undefined ? i : k.startsWith("c-") ? lastC + 0.5 + n*1e-6 : 1e9 + n, it]; })
+    .sort((a, b) => a[0] - b[0]).map(x => x[1]);
+}

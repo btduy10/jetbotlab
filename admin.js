@@ -123,9 +123,7 @@ function builtinEdited(id){
 // Thứ tự hiện cho học sinh: DATA.order (mã bài mẫu "l3" / bài giáo viên "c-<mã>"); chưa sắp thì bài giáo viên trước, bài mẫu sau
 function lessonRows(){
   const rows = [...DATA.lessons.map((l, i) => ({ key: "c-" + l.id, l, i })), ...LESSONS.map(x => ({ key: x.id, l: builtinView(x.id), b: x.id }))];
-  const ord = DATA.order, pos = k => { const i = ord.indexOf(k); return i < 0 ? 1e9 : i; };
-  if (ord.length) rows.sort((a, b) => pos(a.key) - pos(b.key));
-  return rows;
+  return orderLessons(rows, r => r.key, DATA.order);
 }
 function renderLessons(){
   const el = $("#lessonList");
@@ -230,6 +228,7 @@ async function importPack(p){
       const k = DATA.lessons.findIndex(x => x.id === l.id); if (k >= 0) DATA.lessons[k] = l; else DATA.lessons.push(l);
     }
   } catch (x){ DATA = JSON.parse(before); throw x; }
+  if (DATA.order.length) DATA.order = lessonRows().map(r => r.key);   // lưu luôn vị trí bài mới (ngay sau bài giáo viên cuối cùng)
   if (!(await saveData())){ DATA = JSON.parse(before); return ""; }
   showTab(TAB);
   return `Đã nhập gói: ${what}`;

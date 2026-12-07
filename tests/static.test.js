@@ -47,3 +47,19 @@ test("khung màu ghi chú: > **Kiến thức:** / **Lưu ý:** / **Mẹo:** / **
     "**Trên sa bàn ảo:** x": "sim", "**In the simulator:** x": "sim", "**Nhấc xe** x": "", "Không có nhãn": "", "*nghiêng*": "" };
   for (const [line, k] of Object.entries(cases)) assert.equal(kind(line), k, line);
 });
+
+test("thứ tự bài: bài mới nhập gói đứng ngay sau bài giáo viên cuối cùng, không rơi xuống cuối danh sách", () => {
+  const { orderLessons } = vm.runInNewContext(read("lessons.js") + "\n;({ orderLessons })", {});
+  const ids = list => Array.from(list, x => x);
+  const builtins = Array.from({ length: 17 }, (_, i) => "l" + i);
+  const ord = ["c-tt-re-phai", "c-tt-uon-luon", "c-tt-duong-dua", ...builtins];
+  // Thử thách 4 vừa nhập (chưa có trong thứ tự) → ngay sau Thử thách 3
+  const got = ids(orderLessons(["c-tt-ugv", "c-tt-re-phai", "c-tt-uon-luon", "c-tt-duong-dua", ...builtins], k => k, ord));
+  assert.deepEqual(got.slice(0, 5), ["c-tt-re-phai", "c-tt-uon-luon", "c-tt-duong-dua", "c-tt-ugv", "l0"]);
+  // giáo viên đã đưa bài mẫu lên trước bài tự tạo → bài mới vẫn đi theo sau bài tự tạo cuối cùng
+  assert.deepEqual(ids(orderLessons(["c-a", "c-new", "l1", "l0"], k => k, ["l1", "c-a", "l0"])), ["l1", "c-a", "c-new", "l0"]);
+  // chưa có bài tự tạo nào trong thứ tự → bài mới lên đầu; bài mẫu chưa có trong thứ tự → cuối
+  assert.deepEqual(ids(orderLessons(["l2", "c-x", "l0", "l1"], k => k, ["l1", "l0"])), ["c-x", "l1", "l0", "l2"]);
+  // chưa sắp lần nào → giữ nguyên
+  assert.deepEqual(ids(orderLessons(["c-x", "l0"], k => k, [])), ["c-x", "l0"]);
+});

@@ -2185,8 +2185,7 @@ function applyRemote(c){
     (o && o.hidden === true ? bh : bl).push(l);
   }
   // thứ tự: mặc định bài giáo viên tạo trước, bài mẫu sau; giáo viên sắp lại thì theo c.order
-  const vis = [...ls, ...bl], ord = Array.isArray(c.order) ? c.order : [], pos = id => { const i = ord.indexOf(id); return i < 0 ? 1e9 : i; };
-  if (ord.length) vis.sort((x, y) => pos(x.id) - pos(y.id));
+  const vis = orderLessons([...ls, ...bl], x => x.id, c.order);
   LESSONS.length = 0; LESSONS.push(...vis); HIDDEN_LESSONS.length = 0; HIDDEN_LESSONS.push(...hid, ...bh);
   if (!CUR_LESSON && restoreLesson) { CUR_LESSON = findLesson(restoreLesson); renderCrit(); }
   renderMapSel(); if (DRAWER === "nb") renderDrawer("nb");
