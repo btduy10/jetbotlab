@@ -709,4 +709,21 @@ input[type=file]{display:none}
 .md blockquote.co-warn > p:first-child > strong:first-child{color:var(--err)}
 .md blockquote.co-sim{background:var(--panel-2);border-left-color:var(--line-strong)}
 .md blockquote.co-sim > p:first-child > strong:first-child{color:var(--muted)}
+/* bảng tiêu chí: nút thu gọn, dạng thu gọn */
+.critbox .crit-x,.critbox .crit-open{pointer-events:auto}
+.critbox .crit-x{flex:none;width:22px;height:22px;margin:-3px -5px -3px 0;border:0;border-radius:var(--r-s);background:none;color:var(--muted);font:700 15px/1 var(--f-ui);cursor:pointer}
+.critbox .crit-x:hover{background:var(--panel-2);color:var(--fg)}
+.critbox.mini{padding:0}
+.critbox .crit-open{display:flex;align-items:center;gap:6px;min-height:30px;padding:4px 10px;border:0;border-radius:var(--r);background:none;font:600 12.5px var(--f-ui);color:var(--fg);cursor:pointer}
+.critbox .crit-open:hover{background:var(--panel-2)}
+.critbox .crit-open .chev{color:var(--muted);font-size:11px}
+/* khung Camera CSI: nút thu nhỏ + góc kéo đổi cỡ; thu nhỏ thì nhãn thành nút mở lại */
+.pip-frame .pip-btn,.pip-frame .pip-rs{pointer-events:auto}
+.pip-btn{position:absolute;top:4px;right:14px;width:24px;height:22px;border:0;border-radius:4px;background:rgb(10 16 12 / .72);color:#e8f5d0;font:700 15px/1 var(--f-ui);cursor:pointer;display:grid;place-items:center}
+.pip-btn:hover{background:rgb(10 16 12 / .9)}
+.pip-rs{position:absolute;top:-7px;right:-7px;width:16px;height:16px;border-radius:50%;background:var(--accent);border:2px solid var(--panel);box-shadow:var(--sh-1);cursor:nesw-resize;touch-action:none}
+button.pip-label{border:0;margin:0;cursor:default;line-height:normal}
+.pip-label.min{pointer-events:auto;cursor:pointer;padding:5px 9px;font-size:11px}
+.pip-label.min::after{content:" ▸"}
+.pip-label.min:hover{background:rgb(10 16 12 / .9)}
 

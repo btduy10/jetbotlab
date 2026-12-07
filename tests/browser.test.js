@@ -286,6 +286,30 @@ print('CVT', cv2.cvtColor(camera.value, cv2.COLOR_BGR2RGB)._bgr, camera.value._b
 });
 
 /* ---------- giao diện ---------- */
+test("bảng tiêu chí thu gọn được; khung Camera CSI thu nhỏ, mở lại, kéo phóng to; nhớ sau khi tải lại", async () => {
+  await page.evaluate(() => { openLesson("l7"); }); await page.waitForSelector("#critBox:not([hidden]) .crit-x");
+  await page.click("#critBox .crit-x"); await page.waitForSelector("#critBox.mini .crit-open");
+  // khung camera: kéo góc phóng to
+  await page.waitForSelector("#pipFrame:not([hidden]) .pip-rs");
+  const w0 = await page.evaluate(() => document.querySelector("#pipFrame").getBoundingClientRect().width);
+  const h = await page.locator("#pipFrame .pip-rs").boundingBox();
+  await page.mouse.move(h.x + h.width/2, h.y + h.height/2); await page.mouse.down();
+  await page.mouse.move(h.x + 120, h.y - 60, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(300);
+  const w1 = await page.evaluate(() => document.querySelector("#pipFrame").getBoundingClientRect().width);
+  assert.ok(w1 > w0 + 60, `${w0} → ${w1}`);
+  // thu nhỏ: chỉ còn nhãn; nhãn bấm được để mở lại
+  await page.click("#pipFrame .pip-btn"); await page.waitForSelector("#pipLabel.min:not([hidden])"); await page.waitForSelector("#pipFrame[hidden]", { state: "attached" });
+  // tải lại: vẫn nhớ thu gọn / thu nhỏ / cỡ đã kéo
+  await page.reload(); await page.waitForFunction(() => typeof K !== "undefined" && K.ready, null, { timeout: 30000 });
+  await page.evaluate(() => { openLesson("l7"); }); await page.waitForSelector("#critBox.mini .crit-open"); await page.waitForSelector("#pipLabel.min:not([hidden])");
+  await page.click("#pipLabel"); await page.waitForSelector("#pipFrame:not([hidden])");
+  const w2 = await page.evaluate(() => document.querySelector("#pipFrame").getBoundingClientRect().width);
+  assert.ok(Math.abs(w2 - w1) < 4, `${w1} vs ${w2}`);
+  await page.click("#critBox .crit-open"); await page.waitForSelector("#critBox:not(.mini) .crit-x");
+  // bấm đúp góc kéo: về cỡ mặc định
+  await page.dblclick("#pipFrame .pip-rs"); await page.waitForTimeout(300);
+  assert.ok(Math.abs(await page.evaluate(() => document.querySelector("#pipFrame").getBoundingClientRect().width) - w0) < 4);
+});
 for (const [w, h] of [[375, 812], [768, 1024], [1180, 760], [1440, 860]])
   test(`không tràn ngang ở ${w}px`, async () => {
     await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(200);
