@@ -286,6 +286,17 @@ print('CVT', cv2.cvtColor(camera.value, cv2.COLOR_BGR2RGB)._bgr, camera.value._b
 });
 
 /* ---------- giao diện ---------- */
+test("thanh trượt notebook kéo mượt: bước nhỏ, Python đọc đúng giá trị lẻ", async () => {
+  const r = await page.evaluate(async () => {
+    loadCells([["code", "import ipywidgets\nfrom IPython.display import display\ns = ipywidgets.FloatSlider(min=0.0, max=0.2, step=0.05, description='speed gain')\nb = ipywidgets.FloatSlider(min=-0.4, max=0.4, step=0.10, value=0.0, description='steering bias')\ndisplay(ipywidgets.VBox([s, b]))"], ["code", "print(round(s.value, 3), round(b.value, 3))"]], "t.ipynb");
+    await runMore([CELLS[0]]);
+    const [si, bi] = CELLS[0].out.querySelectorAll("input[type=range]");
+    si.value = 0.137; si.dispatchEvent(new Event("input", { bubbles: true })); bi.value = -0.123; bi.dispatchEvent(new Event("input", { bubbles: true }));
+    await runMore([CELLS[1]]);
+    return { steps: [si.step, bi.step], readout: CELLS[0].out.querySelector(".readout").textContent, out: CELLS[1].out.textContent.trim() };
+  });
+  assert.deepEqual(r.steps, ["0.001", "0.004"]); assert.equal(r.readout, "0.137"); assert.equal(r.out, "0.137 -0.124");
+});
 test("bảng tiêu chí thu gọn được; khung Camera CSI thu nhỏ, mở lại, kéo phóng to; nhớ sau khi tải lại", async () => {
   await page.evaluate(() => { openLesson("l7"); }); await page.waitForSelector("#critBox:not([hidden]) .crit-x");
   await page.click("#critBox .crit-x"); await page.waitForSelector("#critBox.mini .crit-open");

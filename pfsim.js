@@ -344,7 +344,10 @@ function wEl(id){
     inp.addEventListener("input", () => { w.v = w.kind === "inttext" ? parseInt(inp.value || "0", 10) : parseFloat(inp.value || "0"); }); el.append(s, inp);
   } else if (w.kind === "floatslider" || w.kind === "intslider"){
     el = mk("label", "pfw-row pfw-slider" + (o.orientation === "vertical" ? " vertical" : "")); const s = mk("span", "desc"); s.textContent = o.description || "";
-    const inp = mk("input"); inp.type = "range"; inp.min = o.min === undefined ? 0 : o.min; inp.max = o.max === undefined ? (w.kind === "intslider" ? 100 : 10) : o.max; inp.step = o.step === undefined ? (w.kind === "intslider" ? 1 : 0.1) : o.step;
+    const inp = mk("input"); inp.type = "range"; inp.min = o.min === undefined ? 0 : o.min; inp.max = o.max === undefined ? (w.kind === "intslider" ? 100 : 10) : o.max; const st = o.step === undefined ? (w.kind === "intslider" ? 1 : 0.1) : +o.step;
+    // kéo mượt: bước kéo nhỏ (~1/200 chiều dài thanh) thay vì nhảy từng nấc step của notebook (VD speed gain 0.05)
+    const fine = w.kind === "intslider" ? Math.max(1, Math.round(st)) : Math.min(st, (+inp.max - +inp.min)/200);
+    inp.step = fine; w.dec = w.kind === "intslider" ? 0 : fine < 0.01 ? 3 : 2;
     if (w.v === null) w.v = +inp.min; inp.value = w.v; const r = mk("span", "readout");
     inp.addEventListener("input", () => { w.v = +inp.value; r.textContent = fmtNum(w); }); el.append(s, inp, r); r.textContent = fmtNum(w);
   } else if (w.kind === "button"){
@@ -357,7 +360,7 @@ function wEl(id){
   }
   w.el = el; paint(id); return el;
 }
-const fmtNum = w => w.kind === "intslider" ? String(Math.round(w.v)) : (+w.v).toFixed(2);
+const fmtNum = w => w.kind === "intslider" ? String(Math.round(w.v)) : (+w.v).toFixed(w.dec || 2);
 function paint(id){
   const w = PF.widgets.get(id); if (!w || !w.el) return;
   if (w.kind === "image" || w.kind === "clickimg"){ if (w.v) drawFrame(w.el.firstChild, w.v); }
