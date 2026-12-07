@@ -1,6 +1,6 @@
 # Thử thách 4 · UGV: đi theo đường + tránh vật cản — Quy trình thực hiện bài học
 
-Dựa trên notebook NVIDIA JetBot V2.0 `path_following/path_following_collision_avoidance.ipynb`, gom cùng `path_following/data_collection`, `train_model` và `collision_avoidance/data_collection`, `train_model` thành **một bài duy nhất, 5 phần**. Học sinh làm từ trên xuống, **không phải mở lại bài khác**.
+Dựa trên notebook NVIDIA JetBot V2.0 `path_following/path_following_collision_avoidance.ipynb`, gom cùng `path_following/data_collection`, `train_model` và `collision_avoidance/data_collection`, `train_model` thành **một bài duy nhất, 5 phần + 1 phần mở rộng**. Học sinh làm từ trên xuống, **không phải mở lại bài khác**.
 
 ## 1. Đưa bài lên hệ thống (giáo viên, 1 phút)
 
@@ -11,7 +11,7 @@ Dựa trên notebook NVIDIA JetBot V2.0 `path_following/path_following_collision
 
 **Chấm tự động:** robot tới **ô ĐÍCH xanh lá** với **0 va chạm** là **★ đạt tiêu chí**. Không giới hạn thời gian, vì thời gian học sinh nhấc xe được tính vào lượt chạy.
 
-## 2. Cấu trúc bài (5 phần)
+## 2. Cấu trúc bài (5 phần + mở rộng)
 
 | Phần | Nội dung | Học sinh làm | Kết quả |
 |---|---|---|---|
@@ -20,6 +20,7 @@ Dựa trên notebook NVIDIA JetBot V2.0 `path_following/path_following_collision
 | 3 | Thu dữ liệu **tránh vật cản** | Nút **add blocked** (~40, đầu robot cách xe 10–30 cm), **add free** (~40, đường trống) | `dataset/blocked`, `dataset/free` |
 | 4 | Huấn luyện **tránh vật cản** (phân loại free / blocked) | Chạy các ô, đọc độ chính xác | `collision_model_optimized.pth` |
 | 5 | **Chạy kết hợp** hai mô hình | Kéo speed gain; robot dừng trước xe → **bấm vào xe** (Sửa vật cản) để nhấc ra → robot chạy tiếp; tự dừng ở ĐÍCH | Lượt chạy ★ |
+| 6 *(mở rộng)* | **Vượt xe** không cần nhấc xe | Chạy 6.1, 6.2: bị chặn → Lidar tiếp cận tới 33 cm → lách trái 45° → đi song song → về làn (IMU đo góc, encoder đo quãng đường); chỉnh `SIDE_DIST`, `PASS_DIST`… | Lượt chạy ★ không cần nhấc xe |
 
 ## 3. Mục tiêu bài học
 
@@ -61,6 +62,15 @@ Dựa trên notebook NVIDIA JetBot V2.0 `path_following/path_following_collision
 | 15' | **Tinh chỉnh** theo bảng lỗi bên dưới: chụp thêm ảnh đúng chỗ sai, huấn luyện lại phần tương ứng, chỉnh **blocked threshold**. | Bảng "lỗi → cách sửa" của nhóm. |
 | 10' | **Nộp bài** (thanh bài được giao → Nộp bài). Trả lời 4 câu "Em rút ra được gì?" cuối notebook. GV mở **Tiến độ & chấm bài**: xem ★, số lượt chạy, số ô đã chạy, chấm. | Bài nộp, xếp loại. |
 
+### Tiết 4 (mở rộng, tuỳ chọn) · Phần 6: vượt xe
+
+| Thời gian | Hoạt động | Sản phẩm |
+|---|---|---|
+| 5' | GV giới thiệu **máy trạng thái** và **hợp nhất cảm biến**: camera nhận ra có xe, Lidar đo khoảng cách, IMU đo góc quay, encoder đo quãng đường. | |
+| 20' | **Khôi phục** 4 xe, **Về xuất phát**, chạy 5.1 → 5.6 rồi 6.1, 6.2, kéo speed gain 0.10. Quan sát robot tự lách qua từng xe. | Lượt chạy ★ không nhấc xe. |
+| 15' | **Tinh chỉnh**: quệt xe → tăng `SIDE_DIST` / `APPROACH_DIST`; về làn sớm → tăng `PASS_DIST`; ra khỏi đường xa → giảm `SIDE_DIST`. | Bộ thông số của nhóm. |
+| 5' | Thảo luận: vì sao cần thêm Lidar? Robot thật có thể lách sang làn ngược chiều không? (an toàn giao thông) | |
+
 ## 5. Gợi ý xếp loại
 
 | Xếp loại | Mô tả |
@@ -88,5 +98,6 @@ Dựa trên notebook NVIDIA JetBot V2.0 `path_following/path_following_collision
 - So với notebook gốc: ảnh đi theo đường lưu ở `dataset_xy_ugv` (không lẫn ảnh Bài 14); bỏ phần nén zip và xoá `.ipynb_checkpoints` (chỉ có trên Jupyter thật); tập kiểm tra tránh vật cản là 20% số ảnh (bản gốc cố định 50 ảnh); 15 vòng huấn luyện tránh vật cản (bản gốc 30); lớp cuối 2 đầu ra (free / blocked); thêm ô **5.6 tự dừng khi về ĐÍCH**.
 - Ảnh camera (`camera.value`) là BGR, còn mô hình tránh vật cản học từ ảnh `.jpg` RGB: Phần 5 dùng `preprocess_collision` (`cv2.cvtColor(..., cv2.COLOR_BGR2RGB)`) để mô hình thấy đúng màu xe. Ngưỡng **blocked threshold** mặc định 0.5 (như `collision_avoidance/run_model.ipynb` của NVIDIA; notebook gộp gốc để 0.8, mạng nhỏ trên sa bàn ảo ít khi tự tin tới mức đó).
 - Đã chạy thử trọn 5 phần trên sa bàn ảo (bỏ xe khi thu ảnh đường, đặt xe khi thu free/blocked): robot dừng trước cả 4 xe, cách 19–30 cm, 0 va chạm, về ĐÍCH, đạt tiêu chí.
+- **Phần 6 (mở rộng)** dùng thêm Lidar, IMU, encoder của bộ ROS AI Kit (notebook gốc NVIDIA không có phần này). Đã chạy thử trên sa bàn ảo: robot tự vượt cả 4 xe, cách xe 4–16 cm, 0 va chạm, về ĐÍCH, đạt tiêu chí. Sa bàn rộng 4,0 × 2,2 m để phía ngoài đường đủ chỗ lách; 4 xe đặt trên đoạn thẳng, xa khúc cua.
 - Phần 2 ghi đè `path_following_model_optimized.pth` của Bài 15 (cùng tên tệp như bản gốc). Muốn chạy lại Bài 16 trên đường cũ thì chạy lại Bài 15.
 - Trên JetBot thật: dùng lại nguyên notebook, thay "nhấc xe" bằng đặt / lấy xe đồ chơi trên đường.
