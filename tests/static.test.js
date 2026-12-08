@@ -63,3 +63,18 @@ test("thứ tự bài: bài mới nhập gói đứng ngay sau bài giáo viên 
   // chưa sắp lần nào → giữ nguyên
   assert.deepEqual(ids(orderLessons(["c-x", "l0"], k => k, [])), ["c-x", "l0"]);
 });
+
+test("bài được giao cập nhật: chỉ chèn đoạn ô mới, ô học sinh sửa không bị nhân đôi", () => {
+  const { mergeNewCells: m } = vm.runInNewContext(read("lessons.js") + "\n;({ mergeNewCells })", {});
+  const A = ["md", "a"], B = ["code", "x = 1\ny = 2"], C = ["code", "c"], D = ["md", "d"], E = ["code", "e"], B2 = ["code", "x = 1\ny = 2\n# em sửa"];
+  assert.equal(m([A, B, C], [A, B, C]), null);
+  assert.equal(m([A, B2, C], [A, B, C]), null);                              // học sinh sửa ô: không thêm
+  assert.equal(m([A, B, C], [A, B, ["code", "c2"]]), null);                 // giáo viên sửa 1 ô: giữ bản của học sinh
+  const r = m([A, B2, C], [A, B, D, E, C]);                                  // ô sửa + 2 ô mới ngay sau nó
+  assert.deepEqual(JSON.parse(JSON.stringify(r.cells)), [A, B2, D, E, C]);
+  assert.equal(r.added, 2); assert.deepEqual(Array.from(r.from), [0, 1, -1, -1, 2]);
+  const t = m([A, B], [A, B, D, E]); assert.equal(t.added, 2); assert.deepEqual(JSON.parse(JSON.stringify(t.cells)), [A, B, D, E]);   // phần mới ở cuối
+  const u = m([A, B, ["md", "Tổng kết\n- ý 1"]], [A, B, D, E, ["md", "Tổng kết\n- ý 1\n- ý 2"]]);   // phần mới chèn trước ô tổng kết (đã sửa)
+  assert.deepEqual(JSON.parse(JSON.stringify(u.cells)).map(c => c[1]), ["a", B[1], "d", "e", "Tổng kết\n- ý 1"]);
+  assert.equal(m([A, B, ["code", "của em"]], [A, B, D]).added, 1);          // em thêm ô code, bài thêm ô ghi chú: khác loại → vẫn thêm
+});

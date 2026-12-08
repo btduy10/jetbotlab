@@ -101,3 +101,42 @@ function orderLessons(items, keyOf, ord){
   return items.map((it, n) => { const k = keyOf(it), i = at.get(k); return [i !== undefined ? i : k.startsWith("c-") ? lastC + 0.5 + n*1e-6 : 1e9 + n, it]; })
     .sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
+
+// Bài được giao mở lại bài làm đã lưu; nếu giáo viên cập nhật bài sau đó (VD thêm Phần 6) thì tìm các ô mới để chèn.
+// saved, fresh: [[type, src, …], …]. Ô khớp hẳn khi cùng loại và cùng nội dung (bỏ khoảng trắng cuối dòng).
+// Giữa hai ô khớp hẳn, ô của bài làm được ghép với ô cùng loại, giống ≥ 50% số dòng của bài mới (học sinh đã sửa ô đó);
+// ô của bài mới không ghép được là ô mới, chèn ngay sau ô đứng trước nó. Ô học sinh tự thêm vẫn giữ.
+// Trả về { cells, from, added }: from[i] = chỉ số ô cũ (hoặc -1 nếu là ô mới); null nếu không có gì để thêm.
+function mergeNewCells(saved, fresh){
+  if (!Array.isArray(saved) || !Array.isArray(fresh) || !saved.length) return null;
+  const norm = c => String(c[1] == null ? "" : c[1]).replace(/[ \t]+$/gm, "").trim();
+  const key = c => c[0] + "\u0000" + norm(c);
+  const like = (a, b) => {   // tỉ lệ dòng của ô bài mới b còn có trong ô bài làm a
+    if (a[0] !== b[0]) return 0;
+    const la = new Set(norm(a).split("\n").map(s => s.trim()).filter(Boolean)), lb = norm(b).split("\n").map(s => s.trim()).filter(Boolean);
+    return lb.length ? lb.filter(s => la.has(s)).length / lb.length : la.size ? 0 : 1;
+  };
+  const pos = new Map(); saved.forEach((c, i) => { const k = key(c); if (!pos.has(k)) pos.set(k, i); });
+  const ins = new Map(); let last = -1, run = [];
+  const add = (at, c) => ins.set(at, (ins.get(at) || []).concat([c]));
+  const flush = next => {
+    if (run.length === next - last - 1 && run.every((c, j) => saved[last + 1 + j][0] === c[0])){ run = []; return; }   // cùng số ô, cùng loại: học sinh / giáo viên sửa
+    let at = last, k = last + 1;
+    for (const c of run){
+      let m = -1; for (let g = k; g < next; g++) if (like(saved[g], c) >= 0.5){ m = g; break; }
+      if (m >= 0){ at = m; k = m + 1; } else add(at, c);
+    }
+    run = [];
+  };
+  for (const c of fresh){
+    const p = pos.get(key(c));
+    if (p === undefined) run.push(c);
+    else if (p > last){ flush(p); last = p; }
+  }
+  flush(saved.length);
+  if (!ins.size) return null;
+  const cells = [], from = []; let added = 0;
+  const put = i => { for (const c of ins.get(i) || []){ cells.push(c); from.push(-1); added++; } };
+  put(-1); saved.forEach((c, i) => { cells.push(c); from.push(i); put(i); });
+  return { cells, from, added };
+}

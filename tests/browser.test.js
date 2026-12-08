@@ -401,6 +401,31 @@ test("đang làm bài được giao mà đăng xuất ngay: bài vẫn được 
   assert.equal(await page.evaluate(() => AS.cur), null); assert.doesNotMatch(await page.evaluate(() => CELLS.map(c => c.src).join()), /SUA CUOI/);
 });
 
+test("giáo viên cập nhật bài sau khi học sinh đã làm: nút thêm ô mới chèn đúng chỗ, giữ code học sinh", async () => {
+  const gv = client(S.base), C = "/api/class?a="; await gv.login("gvu@test.local", "teacher");
+  const cid = (await gv.post(C + "classes", { name: "U" })).body.id, code = (await gv.get(C + "classes")).body.classes.find(c => c.id === cid).join_code;
+  const aid = (await gv.post(C + "assignments", { class: cid, lesson: "l11", title: "T", week: "1", period: "1", due_at: "2099-01-01T00:00:00Z" })).body.id;
+  await login(page, "hsu@test.local"); await page.evaluate(c => joinClass(c), code); await page.waitForTimeout(500);
+  await page.evaluate(id => openAssignment(id), aid); await page.waitForFunction(() => AS.cur);
+  const n0 = await page.evaluate(() => CELLS.length); assert.equal(await page.isVisible("#asUpd"), false);
+  // bài làm "cũ": thiếu 2 ô liền nhau (giống bài trước khi giáo viên thêm phần mới), ô code đầu đã sửa
+  await page.evaluate(async () => {
+    const nb = nbNow(); nb.splice(3, 2); const i = nb.findIndex(c => c[0] === "code"); nb[i] = ["code", nb[i][1] + "\n# CUA HS"];
+    loadCells(nb); await saveAssignment(false); leaveAssignment();
+  });
+  await page.evaluate(id => openAssignment(id), aid); await page.waitForFunction(() => AS.cur);
+  assert.equal(await page.evaluate(() => CELLS.length), n0 - 2);
+  assert.match(await page.textContent("#asUpd"), /2/);
+  await page.evaluate(() => document.querySelector("#asUpd").click());
+  assert.equal(await page.evaluate(() => CELLS.length), n0); assert.equal(await page.isVisible("#asUpd"), false);
+  assert.match(await page.evaluate(() => CELLS.map(c => c.src).join()), /CUA HS/);
+  assert.ok(await page.evaluate(() => !!CUR_LESSON && CUR_LESSON.id === "l11"));
+  await page.evaluate(() => flushAssignment());
+  const sid = (await gv.get(C + "progress&class=" + cid)).body.subs[0].id, r = await gv.get(C + "review&submission=" + sid);
+  assert.equal(r.body.submission.notebook.length, n0);
+  await page.evaluate(() => leaveAssignment());
+});
+
 /* ---------- học sinh vào lớp bằng mã ---------- */
 // Hộp thoại phủ lên sa bàn 3D làm Chrome vẽ-bằng-phần-mềm (máy thử) không nhận chuột giả lập → bấm / gõ bằng JavaScript.
 const jsClick = (p, sel) => p.evaluate(s => document.querySelector(s).click(), sel);

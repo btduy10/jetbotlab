@@ -165,10 +165,20 @@ async function openAssignment(id){
     status: s ? s.status : null, submitted_at: s ? s.submitted_at : null, completed: s ? s.completed : false, total: s ? s.total : null, rating: s ? s.rating : null, comment: s ? s.comment : "" };
   const runs = s && s.cell_runs && Array.isArray(s.cell_runs.list) && cells && cells.length ? s.cell_runs.list : null;
   if (runs) CELLS.forEach((c, i) => { if (c.type === "code") c.ran = runs[i] || ""; });
+  AS.upd = cells && cells.length && L ? mergeNewCells(nbNow(), lessonIn(L, LANG).cells) : null;   // giáo viên cập nhật bài sau khi em đã làm
   AS.lastSaved = asKey(); AS.savedAt = null; AS.failed = false;
   renderAsBar(); closeDrawer();   // mở bài xong thì đóng ngăn để làm bài
 }
-function leaveAssignment(){ clearTimeout(AS.saveT); AS.cur = null; renderAsBar(); }
+function leaveAssignment(){ clearTimeout(AS.saveT); AS.cur = null; AS.upd = null; renderAsBar(); }
+// Chèn các ô mới của bài (mergeNewCells trong lessons.js), giữ code và trạng thái chạy của các ô cũ.
+function addNewCells(){
+  const u = AS.upd, L0 = CUR_LESSON; if (!u || !AS.cur) return;
+  const ran = ranNow();
+  loadCells(u.cells); CUR_LESSON = L0; renderCrit();
+  CELLS.forEach((c, i) => { if (c.type === "code" && u.from[i] >= 0) c.ran = ran[u.from[i]] || ""; });
+  AS.upd = null; save(); renderAsBar(); toast(t("asUpdDone").replace("{n}", u.added));
+  saveAssignment(false);
+}
 const photoUrl = id => "/api/file?a=view&id=" + id;
 function renderAsBar(){
   const el = $("#asBar"), a = AS.cur;
@@ -181,6 +191,7 @@ function renderAsBar(){
   el.innerHTML = `<span class="bar-lbl">${esc(t("asLabel"))}</span><b>${esc(a.title)}</b><span class="muted">${esc(a.cls)}${a.due ? " · " + esc(t("asDue")) + " " + esc(fmtWhen(a.due)) : ""}</span>`
     + `<span class="st ${cls}">${esc(label)}</span>${a.completed ? `<span class="st done">✓ ${esc(t("asCompleted"))}</span>` : ""}${a.returned && resTxt(a) ? `<span class="st sub">${esc(resTxt(a))}</span>` : ""}`
     + `<span class="grow"></span><span class="saved">${esc(AS.saving ? t("asSaving") : AS.failed ? t("asSaveFail") : AS.savedAt ? t("asSavedAt").replace("{t}", AS.savedAt) : "")}</span>`
+    + (AS.upd ? `<button class="upd" id="asUpd" title="${attr(t("asUpdT"))}">${esc(t("asUpd").replace("{n}", AS.upd.added))}</button>` : "")
     + `<button class="go" id="asSubmit">${esc(t(a.status === "submitted" ? "asResubmit" : "asSubmit"))}</button><button id="asRobot" title="${attr(t("asRobot"))}">.ipynb</button><button id="asExit">${esc(t("asExit"))}</button>`
     + (a.instructions ? `<p class="instr"><b>${esc(t("asInstr"))}:</b> ${esc(a.instructions)}</p>` : "")
     + ((AS.materials || []).some(m => m.assignment_id === a.id) ? `<div class="mats inbar"><b>${esc(t("asFiles"))}:</b>${AS.materials.filter(m => m.assignment_id === a.id).map(matLink).join("")}</div>` : "")
@@ -191,6 +202,7 @@ function renderAsBar(){
     if (a.needPhoto && a.photosOn && !a.photos.length) return toast(t("asPhotoNeed"));
     if (confirm(t("asSubmitConfirm"))) await saveAssignment(true);
   };
+  if (AS.upd) $("#asUpd").onclick = addNewCells;
   $("#asExit").onclick = async () => { await flushAssignment(); leaveAssignment(); };
   $("#asRobot").onclick = () => saveFile();
   const inp = $("#asPhotoIn"); if (inp) inp.onchange = () => { addPhotos([...inp.files]); inp.value = ""; };
