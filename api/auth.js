@@ -52,6 +52,9 @@ module.exports = handle(async (req, res) => {
   }
 
   if (a === "google" && req.method === "GET"){
+    // Google chỉ nhận địa chỉ quay về đã khai báo: mở trang bằng tên miền khác (*.vercel.app, link xem trước…) thì chuyển về tên miền chính trước
+    const home = String(env("SITE_HOST") || "jetbot.robolab.io.vn").toLowerCase();
+    if (!isLocal(req) && String(req.headers.host || "").toLowerCase() !== home) return redirect(res, "https://" + home + req.url);
     const { id } = clientConf(), state = b64u(crypto.randomBytes(18)), verifier = b64u(crypto.randomBytes(32));
     const mode = p.get("drive") === "1" ? "d" : "";
     const params = new URLSearchParams({

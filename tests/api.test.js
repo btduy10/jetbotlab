@@ -115,3 +115,15 @@ test("chấm chung: chỉ bài của đúng bài được giao; không ghi đè 
   assert.deepEqual([r.graded, r.kept, r.returned], [2, 0, 2]);
   assert.equal((await hs4.get(C + "my")).body.assignments.find(x => x.id === a2).total, 9);
 });
+
+test("đăng nhập Google từ tên miền khác (*.vercel.app) được chuyển về tên miền chính, tránh lỗi redirect_uri_mismatch", async () => {
+  const http = require("http"), u = new URL(S.base);
+  const get = host => new Promise((ok, no) => http.get({ host: u.hostname, port: u.port, path: "/api/auth?a=google&next=/%3Fjoin%3DAB12CD", headers: { Host: host } }, r => { r.resume(); ok(r); }).on("error", no));
+  const r = await get("jetbotlab.vercel.app");
+  assert.equal(r.statusCode, 302);
+  assert.equal(r.headers.location, "https://jetbot.robolab.io.vn/api/auth?a=google&next=/%3Fjoin%3DAB12CD");
+  const ok = await get("jetbot.robolab.io.vn");
+  assert.equal(ok.statusCode, 302);
+  assert.match(ok.headers.location, /^https:\/\/accounts\.google\.com\//);
+  assert.match(new URL(ok.headers.location).searchParams.get("redirect_uri"), /^https:\/\/jetbot\.robolab\.io\.vn\/api\/auth\?a=callback$/);
+});
