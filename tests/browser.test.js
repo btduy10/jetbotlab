@@ -64,6 +64,18 @@ test("danh sách Bài mẫu: thử thách của giáo viên đứng thành nhóm
   assert.ok(r.heads.includes("Cấp 2 · Cảm biến"));
 });
 
+test("máy không tạo được WebGL (tắt tăng tốc phần cứng, card đồ hoạ lỗi): Python, bài học vẫn chạy, báo rõ thiếu 3D", async () => {
+  const B2 = await chromium.launch({ channel: process.env.PW_CHANNEL || "chrome", args: ["--disable-3d-apis", "--disable-gpu", "--disable-software-rasterizer"] });
+  try {
+    const c2 = await B2.newContext(); await c2.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); const p = await c2.newPage(), errs = []; p.on("pageerror", e => errs.push(e.message));
+    await p.goto(S.base + "/?lesson=l2"); await p.waitForFunction(() => typeof K !== "undefined" && K.ready && CUR_LESSON && CUR_LESSON.id === "l2", null, { timeout: 30000 });
+    assert.match(await p.textContent("#sceneLoading"), /WebGL/);
+    const o = await p.evaluate(async () => { loadCells([["code", "from jetbot import Robot\nimport time\nrobot = Robot()\nrobot.forward(0.4)\ntime.sleep(1)\nrobot.stop()\nprint('xong')"]], "t.ipynb"); runCells(CELLS); const t0 = Date.now(); while ((K.running || !CELLS[0].count) && Date.now() - t0 < 30000) await new Promise(r => setTimeout(r, 50)); return [CELLS[0].out.textContent.trim(), +SIM.x.toFixed(2)]; });
+    assert.equal(o[0], "xong"); assert.ok(o[1] > 0.1, "robot vẫn di chuyển trong mô phỏng: " + o[1]);
+    assert.deepEqual(errs, []);
+  } finally { await B2.close(); }
+});
+
 test("mọi bài mẫu mở được", async () => {
   const bad = await page.evaluate(() => LESSONS.filter(l => !openLesson(l.id) || CELLS.length !== l.cells.length).map(l => l.id));
   assert.deepEqual(bad, []);
