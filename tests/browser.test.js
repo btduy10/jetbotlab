@@ -54,6 +54,16 @@ test("import jetbot không lỗi khi Python tạm dừng giữa lúc nạp thư 
   assert.equal(await page.evaluate(() => PF.cache.has("jetbot")), true);   // nạp một lần, các ô sau lấy từ bộ nhớ đệm như Jupyter
 });
 
+test("danh sách Bài mẫu: thử thách của giáo viên đứng thành nhóm riêng ở đầu", async () => {
+  const r = await page.evaluate(() => {
+    applyRemote({ maps: [], lessons: [{ id: "tt-a", title: "Thử thách A", kind: "challenge", level: 5, cells: [["md", "# A"]] }, { id: "bai-b", title: "Bài B", kind: "lesson", level: 2, cells: [["md", "# B"]] }] });
+    openDrawer("nb"); const el = document.querySelector("#drawer");
+    return { heads: [...el.querySelectorAll("h4.lvl")].map(h => h.textContent), first: el.querySelector(".lesson b").textContent, n: [...el.querySelectorAll(".lesson b")].filter(b => b.textContent === "Thử thách A").length };
+  });
+  assert.equal(r.heads[0], "Thử thách"); assert.equal(r.first, "Thử thách A"); assert.equal(r.n, 1);   // chỉ hiện một lần, không lặp lại ở Cấp 5
+  assert.ok(r.heads.includes("Cấp 2 · Cảm biến"));
+});
+
 test("mọi bài mẫu mở được", async () => {
   const bad = await page.evaluate(() => LESSONS.filter(l => !openLesson(l.id) || CELLS.length !== l.cells.length).map(l => l.id));
   assert.deepEqual(bad, []);
