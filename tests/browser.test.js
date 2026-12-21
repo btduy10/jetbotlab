@@ -43,6 +43,17 @@ test("chạy ô, in kết quả, báo lỗi Python", async () => {
   assert.equal(o[0].trim(), "5"); assert.match(o[1], /ZeroDivisionError/);
 });
 
+test("import jetbot không lỗi khi Python tạm dừng giữa lúc nạp thư viện (Bài 11–13 không dùng torch)", async () => {
+  // Skulpt chia nhỏ thời gian chạy; tạm dừng đúng lúc jetbot đang nạp _sim / _pf thì ô nhận module nạp dở → lỗi tp$getattr ở dòng import
+  const o = await page.evaluate(async () => {
+    const yl = Sk.yieldLimit; Sk.yieldLimit = 0;   // ép tạm dừng ở mọi chỗ có thể
+    try { await runAll(["from jetbot import Robot, Camera, CollisionModel\nimport time\nrobot = Robot()\nprint('ok', type(robot).__name__)"]); return outs(); }
+    finally { Sk.yieldLimit = yl; }
+  });
+  assert.match(o[0], /^ok Robot/, o[0]);
+  assert.equal(await page.evaluate(() => PF.cache.has("jetbot")), true);   // nạp một lần, các ô sau lấy từ bộ nhớ đệm như Jupyter
+});
+
 test("mọi bài mẫu mở được", async () => {
   const bad = await page.evaluate(() => LESSONS.filter(l => !openLesson(l.id) || CELLS.length !== l.cells.length).map(l => l.id));
   assert.deepEqual(bad, []);

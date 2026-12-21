@@ -1397,16 +1397,21 @@ function snapshotModules(){
   const it = Sk.sysmodules.tp$iter();
   for (let k = it.tp$iternext(); k !== undefined; k = it.tp$iternext()){ if (k.v === "__main__") continue; PF.cache.set(k.v, Sk.sysmodules.mp$subscript(k)); }
 }
-PF.reset = () => { PF.cache.clear(); PF.preloaded = false; };
+PF.reset = () => { PF.cache.clear(); PF.preloaded = false; PF.jbLoaded = false; };
+// Bài chỉ dùng jetbot (Bài 1–13): nạp sẵn _pf + jetbot là đủ, không cần cả torch. Thiếu bước này thì thỉnh thoảng
+// ô "from jetbot import …" nhận module nạp dở (lỗi tp$getattr ở dòng import), nhất là khi máy đang bận.
+const PRELOAD_JB = ["_pf", "jetbot"], NEED_JB = /\bjetbot\b/;
+PF.jbLoaded = false;
 PF.preload = async src => {
-  if (PF.preloaded || !NEED.test(src)) return;
+  const full = !PF.preloaded && NEED.test(src), jb = !full && !PF.preloaded && !PF.jbLoaded && NEED_JB.test(src);
+  if (!full && !jb) return;
   // nạp từng module một, tắt chia nhỏ thời gian (yieldLimit) để thân lớp lớn (Tensor…) không bị tạm dừng giữa chừng
   const prev = K.cur, yl = Sk.yieldLimit; K.cur = null; Sk.yieldLimit = Number.POSITIVE_INFINITY;
   try {
-    for (const m of PRELOAD){ await Sk.misceval.asyncToPromise(() => PF.runMain("import " + m)); snapshotModules(); }
-    PF.preloaded = true;
+    for (const m of full ? PRELOAD : PRELOAD_JB){ await Sk.misceval.asyncToPromise(() => PF.runMain("import " + m)); snapshotModules(); }
+    if (full) PF.preloaded = true; PF.jbLoaded = true;
   }
-  catch (e){ console.error("preload", e); PF.cache.clear(); }
+  catch (e){ console.error("preload", e); PF.cache.clear(); PF.preloaded = PF.jbLoaded = false; }
   finally { K.cur = prev; Sk.yieldLimit = yl; }
 };
 
