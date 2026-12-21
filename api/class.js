@@ -13,11 +13,15 @@ const str = (v, max) => String(v === null || v === undefined ? "" : v).trim().sl
 const intId = v => { const n = Number(v); if (!Number.isSafeInteger(n) || n <= 0) throw new HttpError(400, "Mã không hợp lệ"); return n; };
 const date = v => { if (v === null || v === undefined || v === "") return null; const d = new Date(v); if (isNaN(d)) throw new HttpError(400, "Ngày giờ không hợp lệ"); return d.toISOString(); };
 
-// Giáo viên chỉ thao tác trên lớp của mình; admin được mọi lớp.
-async function ownClass(u, classId){
+// Giáo viên thao tác trên lớp mình tạo hoặc lớp admin phân công dạy; admin được mọi lớp.
+// owner: việc chỉ người tạo lớp (hoặc admin) được làm, như xoá lớp.
+async function ownClass(u, classId, owner){
   const rows = await q("SELECT id, teacher_id, name, join_code, join_open, drive_folder_id, drive_link FROM classes WHERE id = $1", [classId]);
   if (!rows.length) throw new HttpError(404, "Không có lớp này");
-  if (u.role !== "admin" && N(rows[0].teacher_id) !== u.id) throw new HttpError(403, "Đây không phải lớp của bạn");
+  if (u.role !== "admin" && N(rows[0].teacher_id) !== u.id){
+    const co = !owner && u.email && (await q("SELECT 1 FROM class_teachers WHERE class_id = $1 AND email = $2", [classId, String(u.email).toLowerCase()])).length;
+    if (!co) throw new HttpError(403, owner ? "Chỉ người tạo lớp hoặc admin mới làm được việc này" : "Đây không phải lớp của bạn");
+  }
   return rows[0];
 }
 async function ownAssignment(u, id){
@@ -87,9 +91,11 @@ ACTIONS.classes = {
     const u = await needTeacher(req);
     const rows = await q(`SELECT c.id, c.name, c.note, c.join_code, c.join_open, c.drive_link, c.archived, c.created_at, u.email AS teacher_email,
         (SELECT count(*) FROM class_members m WHERE m.class_id = c.id) AS members,
-        (SELECT count(*) FROM assignments a WHERE a.class_id = c.id) AS assignments
+        (SELECT count(*) FROM assignments a WHERE a.class_id = c.id) AS assignments,
+        ARRAY(SELECT t.email FROM class_teachers t WHERE t.class_id = c.id ORDER BY t.email) AS teachers
       FROM classes c JOIN users u ON u.id = c.teacher_id
-      WHERE ($1::bigint IS NULL OR c.teacher_id = $1) ORDER BY c.archived, c.created_at DESC`, [u.role === "admin" ? null : u.id]);
+      WHERE ($1::bigint IS NULL OR c.teacher_id = $1 OR EXISTS (SELECT 1 FROM class_teachers t WHERE t.class_id = c.id AND t.email = $2))
+      ORDER BY c.archived, c.created_at DESC`, [u.role === "admin" ? null : u.id, String(u.email || "").toLowerCase()]);
     for (const r of rows) if (!r.join_code) r.join_code = await setNewCode(N(r.id));   // lớp tạo trước khi có mã lớp
     send(res, 200, { classes: rows.map(r => ({ ...r, id: N(r.id), members: N(r.members), assignments: N(r.assignments), mine: r.teacher_email === u.email })) });
   },
@@ -102,7 +108,23 @@ ACTIONS.classes = {
   },
   DELETE: async (req, res) => {
     const u = await needTeacher(req), id = intId(query(req).get("id"));
-    await ownClass(u, id); await q("DELETE FROM classes WHERE id = $1", [id]); send(res, 200, { ok: true });
+    await ownClass(u, id, true); await q("DELETE FROM classes WHERE id = $1", [id]); send(res, 200, { ok: true });
+  }
+};
+// Admin phân công giáo viên dạy lớp: POST { class, email } để gán, DELETE ?class=&email= để gỡ.
+ACTIONS.class_teachers = {
+  POST: async (req, res) => {
+    const u = await requireRole(req, ["admin"]); if (!sameOrigin(req)) throw new HttpError(403, "Sai nguồn yêu cầu");
+    const b = await readJsonBody(req, 2048), id = intId(b.class), email = str(b.email, 254).toLowerCase(); await ownClass(u, id);
+    if (!(await q("SELECT 1 FROM users WHERE email = $1 AND role = 'teacher'", [email])).length) throw new HttpError(400, "Email này chưa được cấp quyền giáo viên (tab Giáo viên)");
+    await q("INSERT INTO class_teachers (class_id, email) VALUES ($1, $2) ON CONFLICT DO NOTHING", [id, email]);
+    send(res, 200, { ok: true });
+  },
+  DELETE: async (req, res) => {
+    const u = await requireRole(req, ["admin"]); if (!sameOrigin(req)) throw new HttpError(403, "Sai nguồn yêu cầu");
+    const p = query(req), id = intId(p.get("class")); await ownClass(u, id);
+    await q("DELETE FROM class_teachers WHERE class_id = $1 AND email = $2", [id, str(p.get("email"), 254).toLowerCase()]);
+    send(res, 200, { ok: true });
   }
 };
 ACTIONS.class_edit = { POST: async (req, res) => {

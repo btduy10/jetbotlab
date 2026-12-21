@@ -21,7 +21,7 @@ async function loadClasses(){
     TC.classes = (await api("/api/class?a=classes")).classes;
     el.innerHTML = TC.classes.length ? TC.classes.map(c => `<div class="row${c.archived ? " off" : ""}" data-id="${c.id}"><div></div>
       <div><b>${esc(c.name)}${c.archived ? '<span class="badge">đã lưu trữ</span>' : ""}<span class="badge code">${esc(c.join_code || "")}</span></b>
-      <div class="a-meta">${c.members} học sinh · ${c.assignments} bài được giao${ME_USER.role === "admin" && !c.mine ? " · GV " + esc(c.teacher_email) : ""}${c.note ? " · " + esc(c.note) : ""}</div></div>
+      <div class="a-meta">${c.members} học sinh · ${c.assignments} bài được giao${ME_USER.role === "admin" && !c.mine ? " · GV " + esc(c.teacher_email) : ""}${(c.teachers || []).length ? " · GV dạy: " + esc(c.teachers.join(", ")) : ""}${ME_USER.role !== "admin" && !c.mine ? " · được admin phân công" : ""}${c.note ? " · " + esc(c.note) : ""}</div></div>
       <div class="acts"><button data-a="open">Mở lớp</button></div></div>`).join("") : '<div class="empty">Chưa có lớp nào. Nhập tên lớp ở trên để tạo.</div>';
   } catch (e){ el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
@@ -37,6 +37,7 @@ async function openClass(id){
   if (!TC.classes.length) TC.classes = (await api("/api/class?a=classes")).classes;
   TC.cls = TC.classes.find(c => c.id === id); if (!TC.cls) return toast("Không có lớp này");
   $("#clsName").textContent = TC.cls.name; $("#clsArchive").textContent = TC.cls.archived ? "Bỏ lưu trữ" : "Lưu trữ lớp";
+  $("#clsDelete").hidden = ME_USER.role !== "admin" && !TC.cls.mine;   // giáo viên được phân công không xoá lớp
   show("vClass"); renderClsBox(); subTab(TC.sub);
 }
 /* ---------- mã lớp + lưu ảnh trên Google Drive ---------- */
@@ -47,19 +48,36 @@ async function copyText(text, ok){
 }
 function renderClsBox(){
   const el = $("#clsBox"), c = TC.cls;
-  const drive = ME_USER.drive
+  const co = ME_USER.role !== "admin" && !c.mine;
+  const drive = co ? `<span class="muted">Lớp do ${esc(c.teacher_email)} tạo, admin phân công bạn dạy. Ảnh học sinh nộp lưu trong Google Drive của người tạo lớp.</span>`
+    : ME_USER.drive
     ? `<span class="ok">✓ Đã kết nối Google Drive</span>${c.drive_link ? ` · <a href="${esc(c.drive_link)}" target="_blank" rel="noopener">Thư mục ảnh của lớp ↗</a>` : ""}${ME_USER.driveLink ? ` · <a href="${esc(ME_USER.driveLink)}" target="_blank" rel="noopener">Thư mục gốc ↗</a>` : ""}`
     : `<span class="muted">Kết nối Google Drive để học sinh nộp được ảnh (lưu trong Drive của bạn).</span> <a class="btn" href="/api/auth?a=google&amp;drive=1&amp;next=${encodeURIComponent("/admin?tab=classes")}">Kết nối Google Drive</a>`;
   el.innerHTML = `<div class="joinbox"><span class="bar-lbl">Mã lớp</span><b class="jcode">${esc(c.join_code || "——")}</b>
       <button class="btn" id="jcCopyLink">Chép link mời</button><button class="btn ghost" id="jcCopyCode">Chép mã</button>
       <label class="check"><input type="checkbox" id="jcOpen"${c.join_open !== false ? " checked" : ""}> Cho học sinh tự vào lớp</label>
       <button class="btn ghost" id="jcReset">Đổi mã</button></div>
-    <div class="drivebox">${drive}</div>`;
+    <div class="drivebox">${drive}</div>${ME_USER.role === "admin" ? `<div class="drivebox tchbox" id="tchBox"></div>` : ""}`;
+  if (ME_USER.role === "admin") renderTeachBox();
   $("#jcCopyLink").onclick = () => copyText(joinLink(c), "Đã chép link mời: " + joinLink(c));
   $("#jcCopyCode").onclick = () => copyText(c.join_code, "Đã chép mã lớp " + c.join_code);
   $("#jcOpen").onchange = async e => { try { const j = await api("/api/class?a=class_code", { method: "POST", body: JSON.stringify({ class: c.id, open: e.target.checked }) }); c.join_open = j.join_open; toast(j.join_open ? "Học sinh có thể tự vào lớp bằng mã" : "Đã khoá: học sinh không tự vào lớp được nữa"); } catch (x){ e.target.checked = !e.target.checked; toast(x.message); } };
   $("#jcReset").onclick = async () => { if (!confirm("Đổi mã lớp? Mã và link mời cũ sẽ không dùng được nữa (học sinh đã vào lớp vẫn giữ nguyên).")) return;
     try { const j = await api("/api/class?a=class_code", { method: "POST", body: JSON.stringify({ class: c.id, reset: true }) }); c.join_code = j.join_code; renderClsBox(); toast("Mã lớp mới: " + j.join_code); } catch (x){ toast(x.message); } };
+}
+// Admin phân công giáo viên dạy lớp: giáo viên được gán thấy lớp trong trang của mình, quản lý học sinh, giao bài, chấm (không xoá lớp).
+let TEACHERS = null;
+async function renderTeachBox(){
+  const el = $("#tchBox"), c = TC.cls; if (!el) return;
+  try { TEACHERS = (await api("/api/class?a=teachers")).teachers; } catch (e){ TEACHERS = []; }   // đọc lại mỗi lần: danh sách giáo viên có thể vừa đổi
+  const list = c.teachers || [], free = TEACHERS.filter(t => !list.includes(t.email) && t.email !== c.teacher_email);
+  el.innerHTML = `<span class="bar-lbl">Giáo viên dạy</span>` + (list.length ? list.map(e => `<span class="chip">${esc(e)} <button class="x" data-email="${esc(e)}" title="Gỡ phân công" aria-label="Gỡ phân công ${esc(e)}">✕</button></span>`).join("") : `<span class="muted">chưa phân công</span>`)
+    + (free.length ? `<select id="tchSel" aria-label="Chọn giáo viên"><option value="">Chọn giáo viên…</option>${free.map(t => `<option value="${esc(t.email)}">${esc(t.name ? t.name + " · " + t.email : t.email)}</option>`).join("")}</select><button class="btn" id="tchAdd">Phân công</button>`
+      : `<span class="muted">${TEACHERS.length ? "" : "Thêm giáo viên ở tab Giáo viên trước."}</span>`);
+  const add = $("#tchAdd"); if (add) add.onclick = async () => { const email = $("#tchSel").value; if (!email) return toast("Chọn một giáo viên");
+    try { await api("/api/class?a=class_teachers", { method: "POST", body: JSON.stringify({ class: c.id, email }) }); c.teachers = [...list, email].sort(); renderTeachBox(); toast("Đã phân công " + email + " dạy lớp " + c.name); } catch (x){ toast(x.message); } };
+  el.querySelectorAll("button.x").forEach(b => b.onclick = async () => { if (!confirm(`Gỡ phân công ${b.dataset.email} khỏi lớp ${c.name}?`)) return;
+    try { await api("/api/class?a=class_teachers&class=" + c.id + "&email=" + encodeURIComponent(b.dataset.email), { method: "DELETE" }); c.teachers = list.filter(e => e !== b.dataset.email); renderTeachBox(); toast("Đã gỡ phân công"); } catch (x){ toast(x.message); } });
 }
 function subTab(s){
   TC.sub = s; $$("#clsTabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sub === s));

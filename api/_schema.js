@@ -153,5 +153,12 @@ module.exports = [
   `ALTER TABLE grades ALTER COLUMN total DROP NOT NULL`,
   // 'questions' = điểm theo từng câu: q_max là điểm tối đa từng câu (cộng đủ 10), grades.scores = { q: [điểm câu 1, …] }, bước 0,25
   `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS q_max JSONB`,
-  `ALTER TABLE grades ALTER COLUMN total TYPE NUMERIC(5,2)`
+  `ALTER TABLE grades ALTER COLUMN total TYPE NUMERIC(5,2)`,
+  // admin phân công giáo viên dạy lớp (theo email, giáo viên chưa đăng nhập lần nào vẫn gán được)
+  `CREATE TABLE IF NOT EXISTS class_teachers (
+    class_id BIGINT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (class_id, email))`,
+  `CREATE INDEX IF NOT EXISTS class_teachers_email ON class_teachers(email)`
 ];

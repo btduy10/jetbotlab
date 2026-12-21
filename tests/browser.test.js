@@ -652,6 +652,31 @@ test("trang Giáo viên quản lý bài mẫu: sửa, ẩn, sắp xếp, thay no
   await page.goto(S.base + "/"); await page.waitForFunction(() => typeof REMOTE_READY !== "undefined", null, { timeout: 60000 });
   s = await look(); assert.equal(s.l2[0], "2. Vòng lặp: đi hình vuông"); assert.equal(s.l2[1], 1);
 });
+test("phân công dạy: admin chọn giáo viên trong trang lớp; giáo viên thấy lớp, không có nút xoá lớp", async () => {
+  const dev = (p, email, role) => p.evaluate(([e, r]) => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: e, name: e.split("@")[0], role: r }) }), [email, role]);
+  // giáo viên đã đăng nhập một lần (để có tên), admin tạo lớp
+  const cg = await B.newContext(), g = await newPageIn(cg); await dev(g, "gvpc@test.local", "teacher");
+  await dev(page, "admin@test.local");
+  await page.evaluate(() => fetch("/api/class?a=teachers", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvpc@test.local" }) }));
+  const cid = await page.evaluate(() => fetch("/api/class?a=classes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Lop Phan Cong" }) }).then(r => r.json()).then(j => j.id));
+  await page.goto(S.base + "/admin?tab=classes"); await page.waitForSelector(`#classList .row[data-id="${cid}"]`);
+  await page.click(`#classList .row[data-id="${cid}"] button[data-a=open]`); await page.waitForSelector("#tchSel");
+  assert.match(await page.textContent("#tchBox"), /chưa phân công/);
+  await page.selectOption("#tchSel", "gvpc@test.local"); await page.click("#tchAdd");
+  await page.waitForFunction(() => /gvpc@test\.local/.test(document.querySelector("#tchBox .chip")?.textContent || ""));
+  // giáo viên mở trang Giáo viên: thấy lớp, mở được, không có nút xoá
+  await g.goto(S.base + "/admin?tab=classes"); await g.waitForSelector(`#classList .row[data-id="${cid}"]`);
+  assert.match(await g.textContent(`#classList .row[data-id="${cid}"]`), /được admin phân công/);
+  await g.click(`#classList .row[data-id="${cid}"] button[data-a=open]`); await g.waitForSelector("#clsBox .joinbox");
+  assert.ok(await g.isHidden("#clsDelete")); assert.equal(await g.$("#tchBox"), null);
+  assert.match(await g.textContent("#clsBox"), /admin phân công bạn dạy/);
+  // admin gỡ phân công: giáo viên không còn thấy lớp
+  page.once("dialog", d => d.accept()); await page.click("#tchBox .chip .x"); await page.waitForFunction(() => /chưa phân công/.test(document.querySelector("#tchBox").textContent));
+  await g.goto(S.base + "/admin?tab=classes"); await g.waitForSelector("#classList .row, #classList .empty");
+  assert.equal(await g.$(`#classList .row[data-id="${cid}"]`), null);
+  await cg.close();
+});
+
 test("giáo viên không thấy nút Vào lớp", async () => {
   await page.evaluate(async () => { await fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvz@test.local", name: "gv", role: "teacher" }) }); await loadMe(); });
   assert.equal(await page.isVisible("#bJoin"), false);

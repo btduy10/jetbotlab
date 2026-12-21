@@ -155,3 +155,34 @@ test("đăng nhập Google từ tên miền khác (*.vercel.app) được chuy�
   assert.match(ok.headers.location, /^https:\/\/accounts\.google\.com\//);
   assert.match(new URL(ok.headers.location).searchParams.get("redirect_uri"), /^https:\/\/jetbot\.robolab\.io\.vn\/api\/auth\?a=callback$/);
 });
+
+test("phân công dạy: admin tạo lớp, gán giáo viên; giáo viên được gán quản lý lớp nhưng không xoá được, gỡ gán thì mất quyền", async () => {
+  const c2 = (await admin.post(C + "classes", { name: "10A2" })).body.id;
+  const has = async w => ((await w.get(C + "classes")).body.classes || []).some(c => c.id === c2);
+  assert.equal(await has(gv2), false); assert.equal((await gv2.get(C + "members&class=" + c2)).status, 403);
+  // chỉ admin phân công, và chỉ gán được tài khoản giáo viên
+  assert.equal((await gv.post(C + "class_teachers", { class: cid, email: "gv2@test.local" })).status, 403);
+  assert.equal((await admin.post(C + "class_teachers", { class: c2, email: "hs1@test.local" })).status, 400);
+  assert.equal((await admin.post(C + "class_teachers", { class: c2, email: "GV2@test.local" })).status, 200);
+  const row = (await gv2.get(C + "classes")).body.classes.find(c => c.id === c2);
+  assert.deepEqual(row.teachers, ["gv2@test.local"]); assert.equal(row.mine, false);
+  assert.equal((await gv2.get(C + "members&class=" + c2)).status, 200);
+  const a = await gv2.post(C + "assignments", { class: c2, lesson: "l2", title: "Bài 1", due_at: "2099-01-01T00:00:00Z" });
+  assert.equal(a.status, 200, JSON.stringify(a.body));
+  assert.equal((await gv2.get(C + "progress&class=" + c2)).status, 200);
+  assert.equal((await gv2.del(C + "classes&id=" + c2)).status, 403);
+  assert.equal(await has(gv), false);   // giáo viên khác vẫn không thấy
+  assert.deepEqual((await admin.get(C + "classes")).body.classes.find(c => c.id === c2).teachers, ["gv2@test.local"]);
+  assert.equal((await admin.del(C + "class_teachers&class=" + c2 + "&email=gv2@test.local")).status, 200);
+  assert.equal(await has(gv2), false); assert.equal((await gv2.get(C + "members&class=" + c2)).status, 403);
+  assert.equal((await admin.del(C + "classes&id=" + c2)).status, 200);
+});
+
+test("phân công dạy: giáo viên được gán xem được ảnh bài làm của lớp, gỡ gán thì không", async () => {
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 77)]).toString("base64");
+  const b = (await gv.post(C + "assignments", { class: cid, lesson: "l3", title: "Ảnh 2", due_at: "2099-01-01T00:00:00Z", need_photo: true })).body.id;
+  const id = (await hs1.post("/api/file?a=upload", { assignment: b, data: jpg })).body.attachment.id, see = async () => (await gv2.get("/api/file?a=view&id=" + id)).status;
+  assert.equal(await see(), 404);
+  await admin.post(C + "class_teachers", { class: cid, email: "gv2@test.local" }); assert.equal(await see(), 200);
+  await admin.del(C + "class_teachers&class=" + cid + "&email=gv2@test.local"); assert.equal(await see(), 404);
+});

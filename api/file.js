@@ -28,7 +28,9 @@ async function attachment(u, id){
     FROM attachments t JOIN submissions s ON s.id = t.submission_id JOIN assignments a ON a.id = s.assignment_id JOIN classes c ON c.id = a.class_id
     LEFT JOIN grades g ON g.submission_id = s.id WHERE t.id = $1`, [id]))[0];
   if (!r) throw new HttpError(404, "Không có ảnh này");
-  const mine = H.N(r.student_id) === u.id, teacher = u.role === "admin" || H.N(r.teacher_id) === u.id;
+  const mine = H.N(r.student_id) === u.id;
+  let teacher = u.role === "admin" || H.N(r.teacher_id) === u.id;
+  if (!teacher && !mine && (u.role === "teacher")) teacher = !!(await q("SELECT 1 FROM class_teachers t JOIN assignments a ON a.class_id = t.class_id JOIN submissions s ON s.assignment_id = a.id WHERE s.id = (SELECT submission_id FROM attachments WHERE id = $1) AND t.email = $2", [id, String(u.email || "").toLowerCase()])).length;
   if (!mine && !teacher) throw new HttpError(404, "Không có ảnh này");
   return { ...r, mine, teacher };
 }
