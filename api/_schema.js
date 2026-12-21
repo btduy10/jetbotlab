@@ -150,5 +150,8 @@ module.exports = [
   // kiểu chấm: 'rating' = xếp loại Tốt/Khá/Đạt/Chưa đạt (bài thường), 'score' = điểm số /10 (bài kiểm tra)
   `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS grading TEXT NOT NULL DEFAULT 'rating'`,
   `ALTER TABLE grades ADD COLUMN IF NOT EXISTS rating TEXT`,
-  `ALTER TABLE grades ALTER COLUMN total DROP NOT NULL`
+  `ALTER TABLE grades ALTER COLUMN total DROP NOT NULL`,
+  // 'questions' = điểm theo từng câu: q_max là điểm tối đa từng câu (cộng đủ 10), grades.scores = { q: [điểm câu 1, …] }, bước 0,25
+  `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS q_max JSONB`,
+  `ALTER TABLE grades ALTER COLUMN total TYPE NUMERIC(5,2)`
 ];

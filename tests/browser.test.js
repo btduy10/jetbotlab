@@ -8,8 +8,9 @@ async function open(viewport){
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   page = await newPage();
 }
-async function newPage(){
-  const p = await ctx.newPage();
+const newPageIn = c => newPage(c);
+async function newPage(c = ctx){
+  const p = await c.newPage();
   p.on("pageerror", e => problems.push("pageerror: " + e.message));
   p.on("console", m => { if (/Content Security Policy|Refused to/.test(m.text())) problems.push("CSP: " + m.text()); });
   await p.goto(S.base + "/"); await p.waitForFunction(() => typeof K !== "undefined" && K.ready && window.PF && KHO.ns !== null, null, { timeout: 30000 });
@@ -476,6 +477,43 @@ test("bấm một bài được giao: mở bài và đóng ngăn", async () => {
   await login(page, "hsd@test.local"); await page.evaluate(c => joinClass(c), code); await page.waitForSelector("#drawer:not([hidden]) .asg");
   await page.evaluate(() => document.querySelector("#drawer .asg").click()); await page.waitForFunction(() => AS.cur);
   assert.equal(await page.evaluate(() => DRAWER), null); assert.equal(await page.evaluate(() => CUR_LESSON.id), "l2");
+});
+test("chấm theo câu: giáo viên nhập điểm tối đa từng câu khi giao bài, chấm từng câu, học sinh thấy điểm từng câu", async () => {
+  await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvq@test.local", name: "gv", role: "teacher" }) }));
+  const cid = await page.evaluate(() => fetch("/api/class?a=classes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Lop Q" }) }).then(r => r.json()).then(j => j.id));
+  await page.goto(S.base + "/admin"); await page.waitForSelector("#classList button, #classList a");
+  await page.evaluate(() => document.querySelector("#classList button, #classList a").click()); await page.waitForTimeout(800);
+  await page.evaluate(() => [...document.querySelectorAll(".subtabs button")].find(b => /Giao bài/.test(b.textContent)).click()); await page.waitForTimeout(600);
+  const f = s => page.locator("#fAssign " + s);
+  await page.selectOption("#asLesson", "l5"); await f("[name=week]").fill("Tuần 18"); await f("[name=period]").fill("Tiết 1");
+  await f("[name=due_at]").fill(new Date(Date.now() + 864e5).toISOString().slice(0, 16));
+  assert.ok(await page.isHidden("#qMaxRow")); await page.selectOption("#fAssign [name=grading]", "questions"); assert.ok(await page.isVisible("#qMaxRow"));
+  await f("[name=q_max]").fill("1,5; 2; 2; 3"); assert.match(await page.textContent("[data-err=q_max]"), /Tổng đang là 8,5/); assert.ok(await page.isDisabled("#asSubmit"));
+  await f("[name=q_max]").fill("1,5; 2; 2; 3; 1,5"); assert.equal(await page.textContent("[data-err=q_max]"), ""); assert.match(await page.textContent("#qMaxInfo"), /5 câu · tổng 10/);
+  await page.click("#asSubmit"); await page.waitForSelector("#assignList .row");
+  assert.match(await page.textContent("#assignList"), /điểm theo câu \(1,5 \+ 2 \+ 2 \+ 3 \+ 1,5\)/);
+  const aid = await page.evaluate(() => +document.querySelector("#assignList .row").dataset.id);
+  // học sinh làm bài
+  const sctx = await B.newContext(); await sctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); const hs = await newPageIn(sctx);
+  const code = await page.evaluate(id => fetch("/api/class?a=classes").then(r => r.json()).then(j => j.classes.find(c => c.id === id).join_code), cid);
+  await login(hs, "hsq@test.local"); await hs.evaluate(c => joinClass(c), code); await hs.evaluate(id => openAssignment(id), aid); await hs.waitForFunction(() => AS.cur);
+  await hs.evaluate(id => api("/api/class?a=save", { method: "POST", body: JSON.stringify({ assignment: id, notebook: CELLS.map(c => [c.type, c.src]) }) }), aid);
+  // giáo viên chấm từng câu ở trang xem bài
+  const sid = await page.evaluate(id => fetch("/api/class?a=progress&class=" + id).then(r => r.json()).then(j => j.subs[0].id), cid);
+  const rv = await newPageIn(ctx); await rv.goto(S.base + "/?review=" + sid); await rv.waitForSelector("#rvTotal", { timeout: 40000 });
+  assert.equal(await rv.locator("select[data-q]").count(), 5); assert.match(await rv.textContent("#rvTotal"), /10\/10/);
+  await rv.selectOption("select[data-q='2']", "1.25"); await rv.selectOption("select[data-q='4']", "0.75"); assert.match(await rv.textContent("#rvTotal"), /8\.5\/10/);
+  await rv.fill("#rvComment", "Câu 3 quay lố"); await rv.evaluate(() => document.querySelector("#rvSave").click()); await rv.waitForFunction(() => RV.d.grade && RV.d.grade.total === 8.5);
+  await rv.reload(); await rv.waitForSelector("#rvTotal", { timeout: 40000 }); assert.equal(await rv.inputValue("select[data-q='2']"), "1.25");
+  // chấm chung ở tab Tiến độ: có ô từng câu
+  await page.evaluate(() => [...document.querySelectorAll(".subtabs button")].find(b => /Tiến độ/.test(b.textContent)).click()); await page.waitForSelector("#progressTable [data-pick]");
+  await page.check("#progressTable [data-pick]"); await page.waitForSelector("#pgBulk select[name=q4]"); assert.match(await page.textContent("#pgBulk"), /Câu 5 \(0–1,5\)[\s\S]*10\/10/);
+  assert.match(await page.getAttribute("#progressTable td.pc", "title"), /C1 1,5 · C2 2 · C3 1,25 · C4 3 · C5 0,75/);
+  // trả bài: học sinh thấy tổng và điểm từng câu
+  await rv.evaluate(() => document.querySelector("#rvReturn").click()); await rv.waitForFunction(() => RV.d.grade.returned_at);
+  await hs.reload(); await hs.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns && KHO.ns !== "guest"); await hs.evaluate(id => openAssignment(id), aid); await hs.waitForFunction(() => AS.cur);
+  assert.match(await hs.textContent("#asBar"), /Điểm 8,5\/10 \(C1 1,5 · C2 2 · C3 1,25 · C4 3 · C5 0,75\)/);
+  await sctx.close();
 });
 test("trang Giáo viên: ô Mở từ mặc định là lúc này", async () => {
   await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvo@test.local", name: "gv", role: "teacher" }) }));

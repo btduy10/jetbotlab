@@ -162,7 +162,7 @@ async function openAssignment(id){
   const L = findLesson(a.lesson_id);
   AS.cur = { id: a.id, lesson: a.lesson_id, title: a.title || (L ? lessonIn(L, LANG).title : a.lesson_id), cls: a.class_name, due: a.due_at,
     instructions: a.instructions || "", needPhoto: !!a.need_photo, photosOn: !!a.photos, photos: s ? s.attachments || [] : [], returned: !!(s && s.returned_at),
-    status: s ? s.status : null, submitted_at: s ? s.submitted_at : null, completed: s ? s.completed : false, total: s ? s.total : null, rating: s ? s.rating : null, comment: s ? s.comment : "" };
+    status: s ? s.status : null, submitted_at: s ? s.submitted_at : null, completed: s ? s.completed : false, total: s ? s.total : null, rating: s ? s.rating : null, scores: s ? s.scores : null, grading: a.grading, comment: s ? s.comment : "" };
   const runs = s && s.cell_runs && Array.isArray(s.cell_runs.list) && cells && cells.length ? s.cell_runs.list : null;
   if (runs) CELLS.forEach((c, i) => { if (c.type === "code") c.ran = runs[i] || ""; });
   AS.upd = cells && cells.length && L ? mergeNewCells(nbNow(), lessonIn(L, LANG).cells) : null;   // giáo viên cập nhật bài sau khi em đã làm
@@ -280,7 +280,10 @@ setInterval(() => {
 
 /* ---------- giáo viên xem và chấm bài làm: /?review=<mã bài làm> ---------- */
 // Kết quả học sinh thấy sau khi trả bài: xếp loại (bài thường) hoặc điểm /10 (bài kiểm tra)
-const resTxt = a => a.rating ? t("asRating") + ": " + t("rate" + a.rating) : a.total !== null && a.total !== undefined ? t("asScore") + " " + a.total + "/10" : "";
+const resTxt = a => a.rating ? t("asRating") + ": " + t("rate" + a.rating) : a.total !== null && a.total !== undefined ? t("asScore") + " " + numTxt(a.total) + "/10" + qTxt(a) : "";
+const numTxt = v => LANG === "vi" ? String(v).replace(".", ",") : String(v);
+// điểm từng câu sau khi giáo viên trả bài: (C1 1,5 · C2 2 …)
+const qTxt = a => a.grading === "questions" && a.scores && Array.isArray(a.scores.q) ? " (" + a.scores.q.map((v, i) => t("asQ").replace("{n}", i + 1) + " " + numTxt(v)).join(" · ") + ")" : "";
 const RV = { id: +new URLSearchParams(location.search).get("review") || null, d: null };
 const keyT = m => m && (m.reachT !== null && m.reachT !== undefined ? m.reachT : m.time);
 function rvSuggest(d){
@@ -300,7 +303,9 @@ function rvRate(sug){ const n = sug.task + (sug.optim === null ? 1.5 : sug.optim
 function renderReview(){
   const el = $("#asBar"), d = RV.d; if (!d){ el.hidden = true; return; }
   const s = d.submission, g = d.grade, sug = rvSuggest(d), b = s.best;
-  const score = s.grading === "score", MAX = { task: 4, optim: 3, code: 3 };
+  const score = s.grading === "score", MAX = { task: 4, optim: 3, code: 3 }, qs = s.grading === "questions" ? (s.q_max || []) : null;
+  const qcur = qs ? (g && g.scores && Array.isArray(g.scores.q) && g.scores.q.length === qs.length ? g.scores.q : qs.slice()) : null;
+  const qsel = (i, m) => `<select data-q="${i}">${Array.from({ length: Math.round(m * 4) + 1 }, (_, k) => k / 4).map(n => `<option value="${n}"${n === qcur[i] ? " selected" : ""}>${n}</option>`).join("")}</select>`;
   const sel = (k, v) => `<select data-k="${k}">${Array.from({ length: MAX[k]*2 + 1 }, (_, i) => i/2).map(n => `<option${n === Math.min(MAX[k], v) ? " selected" : ""}>${n}</option>`).join("")}</select>`;
   const cur = g && g.scores && g.scores.task !== undefined ? g.scores : { task: sug.task, optim: sug.optim === null ? 1.5 : sug.optim, code: sug.code };
   const sugR = rvRate(sug), curR = g && g.rating || sugR;
@@ -309,7 +314,7 @@ function renderReview(){
     + `<span class="st ${s.status === "submitted" ? (late ? "late" : "sub") : ""}">${esc(s.status === "submitted" ? t("asSubmitted") + " " + fmtWhen(s.submitted_at) + (late ? " · " + t("asOverdue") : "") : t("asStarted"))}</span>`
     + (s.completed ? `<span class="st done">✓ ${esc(t("asCompleted"))}</span>` : "")
     + `<span class="muted">${esc(t("rvStats").replace("{n}", s.runs_count).replace("{m}", Math.round(s.active_seconds/60)))}${b ? " · " + esc(t("rvBest").replace("{t}", (+keyT(b)).toFixed(1)).replace("{d}", (+b.dist).toFixed(2)).replace("{k}", b.coll)) : ""}</span>`
-    + `<div class="rubric">` + (score
+    + `<div class="rubric">` + (qs ? qs.map((m, i) => `<label>${esc(t("rvQ").replace("{n}", i + 1))} (0–${m}) ${qsel(i, m)}</label>`).join("") + `<b class="total" id="rvTotal"></b>` : score
       ? `<label>${esc(t("rvTask"))} (0–4) ${sel("task", cur.task)}<small>${esc(t("rvSug"))} ${sug.task}</small></label>`
       + `<label>${esc(t("rvOptim"))} (0–3) ${sel("optim", cur.optim)}<small>${esc(t("rvSug"))} ${sug.optim === null ? "—" : sug.optim}</small></label>`
       + `<label>${esc(t("rvCode"))} (0–3) ${sel("code", cur.code)}<small>${esc(t("rvSug"))} ${sug.code}</small></label>`
@@ -322,11 +327,11 @@ function renderReview(){
     + (s.attachments && s.attachments.length ? `<div class="photos rvph"><b>${esc(t("rvPhotos"))} (${s.attachments.length})</b>${s.attachments.map(p => `<span class="ph"><a href="${attr(photoUrl(p.id))}" target="_blank" rel="noopener"><img src="${attr(photoUrl(p.id))}" alt="${attr(p.name)}" loading="lazy"></a>${p.link ? `<a class="drv" href="${attr(p.link)}" target="_blank" rel="noopener">Drive ↗</a>` : ""}</span>`).join("")}</div>` : "")
     + `<details class="runs"><summary>${esc(t("rvRuns"))} (${d.runs.length})</summary><ul>${d.runs.map(r => `<li class="${r.completed ? "ok" : ""}">${esc(fmtWhen(r.at))} · ${r.completed ? "✓" : r.ok ? "•" : "✗"} ${esc(t("critStats").replace("{t}", (+keyT(r.metrics)).toFixed(1)).replace("{d}", (+r.metrics.dist).toFixed(2)).replace("{k}", r.metrics.coll))}</li>`).join("")}</ul></details>`;
   el.hidden = false; el.classList.add("review");
-  const v = k => el.querySelector(`select[data-k=${k}]`).value;
-  const total = () => { if (score) $("#rvTotal").textContent = t("rvTotal").replace("{n}", (+v("task") + +v("optim") + +v("code")).toFixed(1)); };
+  const v = k => el.querySelector(`select[data-k=${k}]`).value, qv = () => [...el.querySelectorAll("select[data-q]")].map(x => +x.value);
+  const total = () => { if (qs) $("#rvTotal").textContent = t("rvTotal").replace("{n}", +qv().reduce((a, x) => a + x, 0).toFixed(2)); else if (score) $("#rvTotal").textContent = t("rvTotal").replace("{n}", (+v("task") + +v("optim") + +v("code")).toFixed(1)); };
   el.querySelectorAll("select").forEach(x => x.onchange = total); total();
   $("#rvSave").onclick = async () => {
-    const comment = $("#rvComment").value, body = score ? { submission: s.id, scores: { task: +v("task"), optim: +v("optim"), code: +v("code") }, comment } : { submission: s.id, rating: v("rating"), comment };
+    const comment = $("#rvComment").value, body = qs ? { submission: s.id, scores: { q: qv() }, comment } : score ? { submission: s.id, scores: { task: +v("task"), optim: +v("optim"), code: +v("code") }, comment } : { submission: s.id, rating: v("rating"), comment };
     try { const j = await api("/api/class?a=grade", { method: "POST", body: JSON.stringify(body) });
       RV.d.grade = { scores: body.scores || {}, total: j.total, rating: j.rating, comment, graded_at: new Date().toISOString(), returned_at: RV.d.grade ? RV.d.grade.returned_at : null };
       toast(j.rating ? t("rvSavedR").replace("{r}", t("rate" + j.rating)) : t("rvSaved").replace("{n}", j.total)); renderReview(); }

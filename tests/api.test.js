@@ -116,6 +116,34 @@ test("chấm chung: chỉ bài của đúng bài được giao; không ghi đè 
   assert.equal((await hs4.get(C + "my")).body.assignments.find(x => x.id === a2).total, 9);
 });
 
+
+test("chấm theo câu: điểm tối đa từng câu cộng đủ 10, chấm từng câu (bước 0,25), học sinh thấy điểm từng câu sau khi trả", async () => {
+  const mk = q => gv.post(C + "assignments", { class: cid, lesson: "l5", title: "KT", week: "T18", period: "1", due_at: "2099-01-01T00:00:00Z", grading: "questions", q_max: q });
+  for (const bad of [[1.5, 2, 2, 3], [], null, [10.5, -0.5], [0, 10], [1.3, 8.7], Array(21).fill(0.5), ["a", 10]]) assert.equal((await mk(bad)).status, 400, JSON.stringify(bad));
+  const a3 = (await mk([1.5, 2, 2, 3, 1.5])).body.id;
+  const row = (await gv.get(C + "assignments&class=" + cid)).body.assignments.find(a => a.id === a3);
+  assert.deepEqual([row.grading, row.q_max], ["questions", [1.5, 2, 2, 3, 1.5]]);
+  await hs1.post(C + "save", { assignment: a3, notebook: [["code", "1"]] }); await hs2.post(C + "save", { assignment: a3, notebook: [["code", "1"]] }).catch(() => {});
+  const subs = (await gv.get(C + "progress&class=" + cid)).body, sid = subs.subs.find(s => s.assignment_id === a3 && s.email === "hs1@test.local").id;
+  assert.deepEqual(subs.assignments.find(a => a.id === a3).q_max, [1.5, 2, 2, 3, 1.5]);
+  for (const bad of [{ q: [1.5, 2, 2, 3] }, { q: [1.5, 2, 2, 3.25, 1.5] }, { q: [1.5, 2, 2, -1, 1.5] }, { task: 4, optim: 3, code: 3 }, { q: [1.5, 2, 2, "x", 1.5] }])
+    assert.equal((await gv.post(C + "grade", { submission: sid, scores: bad })).status, 400, JSON.stringify(bad));
+  const g = await gv.post(C + "grade", { submission: sid, scores: { q: [1.5, 2, 1.75, 2.5, 1.1] }, comment: "Câu 3 quay lố" });
+  assert.deepEqual([g.status, g.body.total], [200, 8.75]);   // 1,1 làm tròn về 1 (bước 0,25)
+  const rv = (await gv.get(C + "review&submission=" + sid)).body;
+  assert.deepEqual([rv.submission.grading, rv.submission.q_max, rv.grade.scores.q, rv.grade.total], ["questions", [1.5, 2, 2, 3, 1.5], [1.5, 2, 1.75, 2.5, 1], 8.75]);
+  assert.equal((await hs1.get(C + "my")).body.assignments.find(x => x.id === a3).scores, null);   // chưa trả: học sinh chưa thấy
+  const many = (await gv.post(C + "grade_many", { assignment: a3, submissions: [sid], scores: { q: [1.5, 2, 2, 3, 1.5] }, overwrite: true, return: true })).body;
+  assert.deepEqual([many.graded, many.returned, many.total], [1, 1, 10]);
+  const my = (await hs1.get(C + "my")).body.assignments.find(x => x.id === a3);
+  assert.deepEqual([my.total, my.scores.q, my.grading], [10, [1.5, 2, 2, 3, 1.5], "questions"]);
+  const sub = (await hs1.get(C + "sub&assignment=" + a3)).body;
+  assert.deepEqual([sub.submission.total, sub.submission.scores.q, sub.assignment.grading, sub.assignment.q_max], [10, [1.5, 2, 2, 3, 1.5], "questions", [1.5, 2, 2, 3, 1.5]]);
+  // sửa bài giao vẫn giữ kiểu chấm theo câu
+  assert.equal((await gv.post(C + "assignment_edit", { id: a3, lesson: "l5", title: "KT2", week: "T18", period: "1", due_at: "2099-01-01T00:00:00Z", grading: "questions", q_max: [5, 5] })).status, 200);
+  assert.deepEqual((await gv.get(C + "assignments&class=" + cid)).body.assignments.find(a => a.id === a3).q_max, [5, 5]);
+});
+
 test("đăng nhập Google từ tên miền khác (*.vercel.app) được chuyển về tên miền chính, tránh lỗi redirect_uri_mismatch", async () => {
   const http = require("http"), u = new URL(S.base);
   const get = host => new Promise((ok, no) => http.get({ host: u.hostname, port: u.port, path: "/api/auth?a=google&next=/%3Fjoin%3DAB12CD", headers: { Host: host } }, r => { r.resume(); ok(r); }).on("error", no));

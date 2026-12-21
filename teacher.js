@@ -153,7 +153,7 @@ function renderProgress(){
     const late = s.submitted_at && a.due_at && new Date(s.submitted_at) > new Date(a.due_at);
     const icon = s.completed ? "★" : s.status === "submitted" ? "✓" : "◐", cls = s.completed ? "done" : s.status === "submitted" ? "sub" : "wip";
     const cellTxt = s.cells_total ? `${s.cells_ok}/${s.cells_total} ô` : "";
-    const tip = `${s.status === "submitted" ? "Đã nộp" + (late ? " (muộn)" : "") : "Đang làm"} · ${s.runs_count} lần chạy · ${Math.round(s.active_seconds/60)} phút${s.cells_total ? ` · ${s.cells_ok}/${s.cells_total} ô code đã chạy${s.cells_err ? `, ${s.cells_err} ô lỗi` : ""}` : ""}${s.photos ? ` · ${s.photos} ảnh` : ""}${s.best ? ` · tốt nhất ${(s.best.reachT ?? s.best.time).toFixed(1)} s` : ""}${s.robot_verified ? " · đã kiểm chứng robot thật" : ""}${s.total !== null ? (s.returned_at ? " · đã trả bài" : " · chưa trả bài") : ""}`;
+    const tip = gradeTip(a, s).slice(3) + (qDetail(a, s) ? " · " : "") + `${s.status === "submitted" ? "Đã nộp" + (late ? " (muộn)" : "") : "Đang làm"} · ${s.runs_count} lần chạy · ${Math.round(s.active_seconds/60)} phút${s.cells_total ? ` · ${s.cells_ok}/${s.cells_total} ô code đã chạy${s.cells_err ? `, ${s.cells_err} ô lỗi` : ""}` : ""}${s.photos ? ` · ${s.photos} ảnh` : ""}${s.best ? ` · tốt nhất ${(s.best.reachT ?? s.best.time).toFixed(1)} s` : ""}${s.robot_verified ? " · đã kiểm chứng robot thật" : ""}${s.total !== null ? (s.returned_at ? " · đã trả bài" : " · chưa trả bài") : ""}`;
     return `<td class="pc ${cls}${late ? " late" : ""}" title="${esc(tip)}"><a href="/?review=${s.id}" target="_blank" rel="noopener"><span class="ic">${icon}</span>${hasGrade(s) ? `<b class="${s.returned_at ? "ret" : "draft"}${s.rating ? " rt rt-" + s.rating : ""}">${esc(String(gradeTxt(s)))}</b>` : ""}<small>${s.runs_count}× · ${Math.round(s.active_seconds/60)}′${cellTxt ? ` · <span class="cells${s.cells_ok < s.cells_total || s.cells_err ? " part" : ""}">${cellTxt}</span>` : ""}${s.photos ? ` · ảnh ${s.photos}` : ""}${s.robot_verified ? " · robot thật ✓" : ""}</small></a></td>`;
   };
   const vis = d.members.map(m => m.email), all = vis.length && vis.every(e => PG.sel.has(e));
@@ -171,20 +171,27 @@ $("#pgWeek").addEventListener("change", e => { PG.week = e.target.value; renderP
 const RATE = { T: "Tốt", K: "Khá", D: "Đạt", C: "Chưa đạt" };
 const hasGrade = s => !!s && (s.total !== null || !!s.rating);
 const gradeTxt = s => !s ? "" : s.rating ? RATE[s.rating] || "" : s.total !== null ? s.total : "";
+const gradeTip = (a, s) => { const q = qDetail(a, s); return q ? " · " + q.map((v, i) => "C" + (i + 1) + " " + vn(v)).join(" · ") : ""; };
 const RATE_OPTS = cur => Object.entries(RATE).map(([k, v]) => `<option value="${k}"${k === cur ? " selected" : ""}>${v}</option>`).join("");
+// điểm theo câu: "1,5; 2; 2; 3; 1,5" → [1.5, 2, 2, 3, 1.5]; hiện số kiểu Việt (dấu phẩy)
+const parseQ = s => String(s || "").replace(/,/g, ".").split(/[;|/\s]+/).filter(Boolean).map(Number);
+const vn = n => String(+(+n).toFixed(2)).replace(".", ",");
+const Q_OPTS = (max, cur) => Array.from({ length: Math.round(max * 4) + 1 }, (_, i) => i / 4).map(v => `<option value="${v}"${v === cur ? " selected" : ""}>${vn(v)}</option>`).join("");
+const qDetail = (a, s) => a && a.grading === "questions" && s && s.scores && Array.isArray(s.scores.q) ? s.scores.q : null;
 const SCORE_OPTS = (max, cur) => Array.from({ length: max*2 + 1 }, (_, i) => i/2).map(v => `<option${v === cur ? " selected" : ""}>${v}</option>`).join("");
 function bulkBar(as){
   const d = PG.d, groups = [...new Set(d.members.map(m => m.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
-  const n = PG.sel.size, b = PG.bulk || (PG.bulk = { aid: null, task: 4, optim: 3, code: 3, rating: "D", comment: "", overwrite: false, ret: false });
+  const n = PG.sel.size, b = PG.bulk || (PG.bulk = { aid: null, task: 4, optim: 3, code: 3, q: null, rating: "D", comment: "", overwrite: false, ret: false });
   if (!as.some(a => a.id === b.aid)) b.aid = as[as.length - 1].id;
   const map = new Map(d.subs.map(s => [subKey(s.assignment_id, s.email), s])), picked = [...PG.sel].map(e => map.get(subKey(b.aid, e)));
   const nSub = d.members.filter(m => { const s = map.get(subKey(b.aid, m.email)); return s && s.status === "submitted"; }).length;
   const aName = a => a.title || lessonTitle(a.lesson_id), cur = as.find(a => a.id === b.aid);
   const have = picked.filter(Boolean), none = picked.length - have.length, done = have.filter(hasGrade).length;
-  const score = cur.grading === "score", total = b.task + b.optim + b.code;
+  const score = cur.grading === "score", qs = cur.grading === "questions" ? (cur.q_max || []) : null, total = b.task + b.optim + b.code;
+  if (qs && (!b.q || b.q.length !== qs.length)) b.q = qs.slice();
   return `<div class="pgpick"><span class="muted">Chọn:</span><button type="button" class="btn ghost sm pick-sub" data-pickg="__sub" title="Học sinh đã nộp bài: ${esc(aName(cur))}"${nSub ? "" : " disabled"}>Đã nộp (${nSub})</button>${as.length > 1 ? `<select class="pick-a" aria-label="Bài để chọn và chấm">${as.map(a => `<option value="${a.id}"${a.id === b.aid ? " selected" : ""}>${esc(aName(a))}</option>`).join("")}</select>` : ""}<button type="button" class="btn ghost sm" data-pickg="*">Tất cả</button>${groups.map(g => `<button type="button" class="btn ghost sm" data-pickg="${esc(g)}">Nhóm ${esc(g)}</button>`).join("")}${n ? `<button type="button" class="btn ghost sm" data-pickg="">Bỏ chọn (${n})</button>` : ""}</div>`
-    + (n ? `<form class="card bulk" id="pgBulk"><div class="bulk-h"><b>Chấm chung ${n} học sinh</b><span class="muted">${esc(aName(cur))} · ${score ? "điểm số /10" : "xếp loại"}</span></div>
-      <div class="bulk-sc">${score ? `<label>Hoàn thành nhiệm vụ (0–4)<select name="task">${SCORE_OPTS(4, b.task)}</select></label><label>Tối ưu quãng đường & thời gian (0–3)<select name="optim">${SCORE_OPTS(3, b.optim)}</select></label><label>Chất lượng code (0–3)<select name="code">${SCORE_OPTS(3, b.code)}</select></label><b class="bulk-total">${total}/10</b>` : `<label>Xếp loại<select name="rating">${RATE_OPTS(b.rating)}</select></label>`}</div>
+    + (n ? `<form class="card bulk" id="pgBulk"><div class="bulk-h"><b>Chấm chung ${n} học sinh</b><span class="muted">${esc(aName(cur))} · ${score ? "điểm số /10" : qs ? "điểm theo câu /10" : "xếp loại"}</span></div>
+      <div class="bulk-sc">${qs ? qs.map((m, i) => `<label>Câu ${i + 1} (0–${vn(m)})<select name="q${i}">${Q_OPTS(m, b.q[i])}</select></label>`).join("") + `<b class="bulk-total">${vn(b.q.reduce((x, y) => x + y, 0))}/10</b>` : score ? `<label>Hoàn thành nhiệm vụ (0–4)<select name="task">${SCORE_OPTS(4, b.task)}</select></label><label>Tối ưu quãng đường & thời gian (0–3)<select name="optim">${SCORE_OPTS(3, b.optim)}</select></label><label>Chất lượng code (0–3)<select name="code">${SCORE_OPTS(3, b.code)}</select></label><b class="bulk-total">${total}/10</b>` : `<label>Xếp loại<select name="rating">${RATE_OPTS(b.rating)}</select></label>`}</div>
       <input name="comment" maxlength="4000" placeholder="Nhận xét chung (tuỳ chọn)" value="${esc(b.comment)}">
       <div class="bulk-f"><label class="check"><input type="checkbox" name="ret"${b.ret ? " checked" : ""}> Trả bài luôn (học sinh thấy kết quả)</label>${done ? `<label class="check"><input type="checkbox" name="overwrite"${b.overwrite ? " checked" : ""}> Ghi đè ${done} bài đã chấm</label>` : ""}
       <span class="grow"></span>${none ? `<small class="muted">${none} em chưa mở bài: bỏ qua</small>` : ""}<button class="btn primary"${have.length ? "" : " disabled"}>Chấm ${have.length - (b.overwrite ? 0 : done)} bài</button></div></form>` : "");
@@ -196,7 +203,7 @@ $("#progressTable").addEventListener("change", e => {
   if (t.dataset.pick) return PG.pick([t.dataset.pick], t.checked);
   if (t.classList.contains("pick-a")){ PG.bulk.aid = +t.value; return renderProgress(); }
   const f = t.closest("#pgBulk"); if (!f) return;
-  const b = PG.bulk; if (f.elements.task){ b.task = +f.elements.task.value; b.optim = +f.elements.optim.value; b.code = +f.elements.code.value; } if (f.elements.rating) b.rating = f.elements.rating.value;
+  const b = PG.bulk; if (f.elements.q0) b.q = b.q.map((_, i) => +f.elements["q" + i].value); if (f.elements.task){ b.task = +f.elements.task.value; b.optim = +f.elements.optim.value; b.code = +f.elements.code.value; } if (f.elements.rating) b.rating = f.elements.rating.value;
   b.ret = f.elements.ret.checked; b.overwrite = !!(f.elements.overwrite && f.elements.overwrite.checked); b.comment = f.elements.comment.value;
   renderProgress();
 });
@@ -209,13 +216,14 @@ $("#progressTable").addEventListener("click", e => {
   const ok = m => k === "*" ? true : k === "__sub" ? (s => s && s.status === "submitted")(map.get(subKey(aid, m.email))) : m.group === k;
   PG.sel.clear(); PG.pick(PG.d.members.filter(ok).map(m => m.email), true);
 });
+const f0 = b => { const a = PG.d.assignments.find(x => x.id === b.aid); return a && a.grading === "questions" ? { q: b.q } : { task: b.task, optim: b.optim, code: b.code }; };
 $("#progressTable").addEventListener("submit", async e => {
   if (e.target.id !== "pgBulk") return; e.preventDefault();
   const b = PG.bulk, map = new Map(PG.d.subs.map(s => [subKey(s.assignment_id, s.email), s]));
   const ids = [...PG.sel].map(x => map.get(subKey(b.aid, x))).filter(Boolean).map(s => s.id);
   const btn = e.target.querySelector("button.primary"); btn.disabled = true;
   try {
-    const j = await api("/api/class?a=grade_many", { method: "POST", body: JSON.stringify({ assignment: b.aid, submissions: ids, scores: { task: b.task, optim: b.optim, code: b.code }, rating: b.rating, comment: b.comment, overwrite: b.overwrite, return: b.ret }) });
+    const j = await api("/api/class?a=grade_many", { method: "POST", body: JSON.stringify({ assignment: b.aid, submissions: ids, scores: f0(b), rating: b.rating, comment: b.comment, overwrite: b.overwrite, return: b.ret }) });
     toast(`Đã chấm ${j.graded} bài: ${j.rating ? RATE[j.rating] : j.total + "/10"}` + (j.kept ? ` · giữ nguyên ${j.kept} bài đã chấm` : "") + (j.returned ? ` · đã trả ${j.returned} bài` : ""));
     PG.sel.clear(); b.comment = ""; await loadProgress();
   } catch (x){ toast(x.message); btn.disabled = false; }
@@ -225,9 +233,9 @@ $("#pgCsv").onclick = () => {
   const d = PG.d; if (!d) return;
   const as = d.assignments.filter(a => !PG.week || (a.week_label || "—") === PG.week), map = new Map(d.subs.map(s => [subKey(s.assignment_id, s.email), s]));
   const q = v => `"${String(v === null || v === undefined ? "" : v).replace(/"/g, '""')}"`;
-  const head = ["STT", "Nhóm", "Họ tên", "Email", ...as.flatMap(a => { const n = a.title || lessonTitle(a.lesson_id); return [n + " · trạng thái", n + " · lần chạy", n + " · phút", n + " · ô code đã chạy", n + " · đạt tiêu chí", n + " · kết quả"]; })];
+  const head = ["STT", "Nhóm", "Họ tên", "Email", ...as.flatMap(a => { const n = a.title || lessonTitle(a.lesson_id); return [n + " · trạng thái", n + " · lần chạy", n + " · phút", n + " · ô code đã chạy", n + " · đạt tiêu chí", n + " · kết quả", ...(a.grading === "questions" ? (a.q_max || []).map((_, i) => n + " · câu " + (i + 1)) : [])]; })];
   const lines = d.members.map((m, i) => [i + 1, m.group, m.name, m.email, ...as.flatMap(a => { const s = map.get(subKey(a.id, m.email));
-    return s ? [s.status === "submitted" ? "Đã nộp" : "Đang làm", s.runs_count, Math.round(s.active_seconds/60), s.cells_total ? s.cells_ok + "/" + s.cells_total : "", s.completed ? "Có" : "Không", gradeTxt(s)] : ["Chưa mở", 0, 0, "", "Không", ""]; })]);
+    return s ? [s.status === "submitted" ? "Đã nộp" : "Đang làm", s.runs_count, Math.round(s.active_seconds/60), s.cells_total ? s.cells_ok + "/" + s.cells_total : "", s.completed ? "Có" : "Không", gradeTxt(s), ...(a.grading === "questions" ? (a.q_max || []).map((_, i) => (qDetail(a, s) || [])[i] ?? "") : [])] : ["Chưa mở", 0, 0, "", "Không", "", ...(a.grading === "questions" ? (a.q_max || []).map(() => "") : [])]; })]);
   const csv = "﻿" + [head, ...lines].map(r => r.map(q).join(",")).join("\r\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   a.download = `tien-do-${TC.cls.name.replace(/[^\p{L}\p{N}]+/gu, "-")}${PG.week ? "-" + PG.week.replace(/\s+/g, "-") : ""}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -251,7 +259,7 @@ async function loadAssignments(){
     if (!list.length){ el.innerHTML = '<div class="empty">Chưa giao bài nào.</div>'; return; }
     const weeks = [...new Set(list.map(a => a.week_label || "Không ghi tuần"))];
     el.innerHTML = weeks.map(w => `<h3 class="wk">${esc(w)}</h3>` + list.filter(a => (a.week_label || "Không ghi tuần") === w).map(a => `<div class="row" data-id="${a.id}"><div></div>
-      <div><b>${esc(a.title || lessonTitle(a.lesson_id))}</b><div class="a-meta">${a.period_label ? esc(a.period_label) + " · " : ""}${esc(lessonTitle(a.lesson_id))} · ${a.grading === "score" ? "điểm số /10" : "xếp loại"}${a.open_at ? " · mở " + fmtDate(a.open_at) : ""}${a.due_at ? " · hạn " + fmtDate(a.due_at) : ""} · ${a.submitted} đã nộp · ${a.completed} hoàn thành · ${a.graded} đã chấm${a.graded ? ` (${a.returned} đã trả)` : ""}${a.need_photo ? " · cần nộp ảnh" : ""}</div>${a.instructions ? `<div class="a-meta instr">${esc(a.instructions)}</div>` : ""}</div>
+      <div><b>${esc(a.title || lessonTitle(a.lesson_id))}</b><div class="a-meta">${a.period_label ? esc(a.period_label) + " · " : ""}${esc(lessonTitle(a.lesson_id))} · ${a.grading === "score" ? "điểm số /10" : a.grading === "questions" ? `điểm theo câu (${(a.q_max || []).map(vn).join(" + ")})` : "xếp loại"}${a.open_at ? " · mở " + fmtDate(a.open_at) : ""}${a.due_at ? " · hạn " + fmtDate(a.due_at) : ""} · ${a.submitted} đã nộp · ${a.completed} hoàn thành · ${a.graded} đã chấm${a.graded ? ` (${a.returned} đã trả)` : ""}${a.need_photo ? " · cần nộp ảnh" : ""}</div>${a.instructions ? `<div class="a-meta instr">${esc(a.instructions)}</div>` : ""}</div>
       <div class="acts">${a.graded > a.returned ? `<button data-a="return" class="primary">Trả bài (${a.graded - a.returned})</button>` : ""}<button data-a="link">Chép link</button><button data-a="grades" title="Chép bảng Họ tên · Email · Điểm · Nhận xét để dán vào Google Sheets">Chép điểm</button><button data-a="del" class="danger">Xoá</button></div></div>`).join("")).join("");
   } catch (e){ el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
@@ -265,12 +273,21 @@ function checkAssign(){
   if (!v("period")) err.period = "Hãy nhập tiết học, VD: Tiết 1–2";
   const op = v("open_at") ? new Date(v("open_at")) : null, due = v("due_at") ? new Date(v("due_at")) : null;
   if (!due) err.due_at = "Hãy chọn hạn nộp";
+  $("#qMaxRow").hidden = v("grading") !== "questions";
+  if (v("grading") === "questions"){
+    const q = parseQ(v("q_max")), sum = q.reduce((a, x) => a + x, 0);
+    if (!q.length) err.q_max = "Hãy nhập điểm tối đa từng câu, VD: 1,5; 2; 2; 3; 1,5";
+    else if (q.length > 20) err.q_max = "Tối đa 20 câu";
+    else if (q.some(x => !(x > 0) || Math.abs(x * 4 - Math.round(x * 4)) > 1e-9)) err.q_max = "Điểm mỗi câu lớn hơn 0 và chia hết cho 0,25";
+    else if (Math.abs(sum - 10) > 1e-9) err.q_max = `Tổng đang là ${vn(sum)}, phải bằng 10`;
+    $("#qMaxInfo").textContent = q.length && !err.q_max ? `${q.length} câu · tổng 10 điểm` : "Cách nhau bằng dấu chấm phẩy, cộng đủ 10 điểm.";
+  }
   else if (due <= new Date()) err.due_at = "Hạn nộp phải sau thời điểm hiện tại";
   else if (op && due <= op) err.due_at = "Hạn nộp phải sau ngày mở";
   for (const el of f.querySelectorAll(".f-err")){ const k = el.dataset.err; el.textContent = err[k] || ""; el.parentElement.classList.toggle("invalid", !!err[k]); }
   const n = Object.keys(err).length;
   // ghi rõ ô nào sai; bấm tên ô để tới ngay ô đó (ô có thể nằm khuất phía trên)
-  const NAME = { lesson: "Bài học", week: "Tuần", period: "Tiết học", due_at: "Hạn nộp" };
+  const NAME = { lesson: "Bài học", week: "Tuần", period: "Tiết học", due_at: "Hạn nộp", q_max: "Điểm từng câu" };
   $("#asSubmit").disabled = n > 0;
   $("#asMissing").innerHTML = n ? "Cần sửa: " + Object.keys(err).map(k => `<button type="button" class="linkbtn danger" data-go="${k}">${NAME[k] || k}</button>`).join(", ") : "";
   for (const b of $("#asMissing").querySelectorAll("[data-go]")) b.onclick = () => { const el = f.elements[b.dataset.go]; el.scrollIntoView({ block: "center" }); el.focus(); };
@@ -280,7 +297,7 @@ for (const ev of ["input", "change"]) $("#fAssign").addEventListener(ev, checkAs
 $("#fAssign").addEventListener("submit", async e => {
   e.preventDefault(); if (!checkAssign()) return; const f = e.target, v = k => f.elements[k].value;
   const body = { class: TC.cls.id, lesson: v("lesson"), title: v("title") || lessonTitle(v("lesson")), week: v("week"), period: v("period"),
-    instructions: v("instructions"), grading: v("grading"), need_photo: f.elements.need_photo.checked, open_at: fromLocalInput(v("open_at")), due_at: fromLocalInput(v("due_at")) };
+    instructions: v("instructions"), grading: v("grading"), q_max: v("grading") === "questions" ? parseQ(v("q_max")) : null, need_photo: f.elements.need_photo.checked, open_at: fromLocalInput(v("open_at")), due_at: fromLocalInput(v("due_at")) };
   try { await api("/api/class?a=assignments", { method: "POST", body: JSON.stringify(body) }); toast("Đã giao bài");
     f.elements.title.value = ""; f.elements.instructions.value = ""; defaultOpenAt(true); delete f.elements.title.dataset.touched; loadAssignments(); if (window.afterAssign) afterAssign(); }
   catch (x){ toast(x.message); }
@@ -300,14 +317,15 @@ $("#assignList").addEventListener("click", async e => {
 });
 
 // Chép điểm một bài (dạng bảng, phân cách bằng Tab) để dán vào Google Sheets / sổ điểm của trường
+const vn0 = v => v === undefined || v === null ? "" : vn(v);
 async function copyGrades(aid){
   let d; try { d = await api("/api/class?a=progress&class=" + TC.cls.id); } catch (x){ toast(x.message); return; }
-  const subs = new Map(d.subs.filter(s => s.assignment_id === aid).map(s => [s.email, s]));
+  const subs = new Map(d.subs.filter(s => s.assignment_id === aid).map(s => [s.email, s])), A = d.assignments.find(a => a.id === aid), nq = A && A.grading === "questions" ? (A.q_max || []).length : 0;
   const cell = v => String(v === null || v === undefined ? "" : v).replace(/[\t\r\n]+/g, " ").trim();
   const ms = [...d.members].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email, "vi"));
   const rows = ms.map(m => { const s = subs.get(m.email);
-    return [m.name, m.email, gradeTxt(s), s && s.comment ? s.comment : (!s || s.status !== "submitted" ? "Chưa nộp" : !hasGrade(s) ? "Chưa chấm" : "")].map(cell).join("\t"); });
-  const text = ["Họ tên\tEmail\tKết quả\tNhận xét", ...rows].join("\n");
+    return [m.name, m.email, gradeTxt(s), ...Array.from({ length: nq }, (_, i) => vn0((qDetail(A, s) || [])[i])), s && s.comment ? s.comment : (!s || s.status !== "submitted" ? "Chưa nộp" : !hasGrade(s) ? "Chưa chấm" : "")].map(cell).join("\t"); });
+  const text = [["Họ tên", "Email", "Kết quả", ...Array.from({ length: nq }, (_, i) => "Câu " + (i + 1)), "Nhận xét"].join("\t"), ...rows].join("\n");
   const done = () => toast(`Đã chép điểm ${ms.filter(m => { return hasGrade(subs.get(m.email)); }).length}/${ms.length} học sinh · dán vào Google Sheets`);
   try { await navigator.clipboard.writeText(text); done(); }
   catch (e){ const ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (x){ toast("Không chép được, hãy dùng Tải CSV ở tab Tiến độ"); } ta.remove(); }

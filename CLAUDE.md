@@ -38,6 +38,7 @@ Giao tiếp với chủ dự án bằng tiếng Việt. Góp ý của học sinh
   - `content.js` content.json (bài học: `level`, `kind`, `criteria`; sa bàn) – admin + giáo viên ghi. `asset.js` ảnh.
   - `class.js` mọi thứ lớp học: teachers, classes, members, assignments, my/sub/save/submit, run/beat, progress, review/grade, verify,
     live/my_live, class_code/join (mã lớp), return (trả bài), announcements, drive_overview/config (admin). `api/file.js`: ảnh bài làm (upload base64 ≤3.5 MB, view qua máy chủ, delete); `api/_drive.js`: token, thư mục `JetBot Lab – GV / Lớp / Bài`, chia sẻ cho ADMIN_EMAILS. Giáo viên chỉ thao tác lớp của mình (`ownClass`), học sinh chỉ bài lớp mình (`myAssignment`).
+- Kiểu chấm của bài giao (`assignments.grading`): `rating` xếp loại T/K/D/C; `score` 3 phần 4 + 3 + 3; `questions` điểm từng câu: `q_max` = điểm tối đa mỗi câu (cộng đủ 10), `grades.scores = { q: [...] }` bước 0,25. Học sinh chỉ thấy `scores` sau khi trả bài.
 - Vai trò: `admin` = email trong `ADMIN_EMAILS` (không lưu CSDL), `teacher` do admin cấp, `student` mặc định.
 - `vendor/` – Three.js 0.128.0, OrbitControls, Skulpt 1.2.0. `vercel.json` – CSP, cache, rewrite `/teacher`.
 
