@@ -92,6 +92,9 @@ h3.wk{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--a
 @media (max-width:720px){ .tbl{display:block;overflow-x:auto} }
 /* tiến độ */
 .pgbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+#pgOne{max-width:340px}
+.tbl.prog.one th{max-width:none;white-space:normal}
+.tbl.prog.one td.pc{min-width:220px}
 .tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-l)}
 .tbl.prog{border:0;border-radius:0;min-width:640px}
 .tbl.prog th small,.tbl.prog td small{display:block;font-weight:400;color:var(--muted);font-size:11px}
@@ -117,7 +120,7 @@ h3.wk{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--a
 .tbl.prog td.pc a{display:block;color:inherit;text-decoration:none;border-radius:var(--r-s);padding:3px 2px}
 .tbl.prog td.pc a:hover{background:var(--panel-2);outline:1px solid var(--accent)}
 .tbl.prog td.pc .ic{font-size:15px;font-weight:700;margin-right:4px}
-.tbl.prog td.pc .cells.part{color:var(--warn);font-weight:600}
+.tbl.prog td.pc .pcc.part{color:var(--warn);font-weight:600}
 .tbl.prog td.pc b{font-size:13px}
 .tbl.prog td.none{color:var(--faint)}
 .tbl.prog td.wip .ic{color:var(--warn)}

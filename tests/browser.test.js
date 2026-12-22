@@ -574,6 +574,26 @@ test("chấm theo câu: giáo viên nhập điểm tối đa từng câu khi gia
   assert.match(await hs.textContent("#asBar"), /Điểm 8,5\/10 \(C1 1,5 · C2 2 · C3 1,25 · C4 3 · C5 0,75\)/);
   await sctx.close();
 });
+test("tab Tiến độ: chọn xem một bài thì bảng chỉ còn cột bài đó; ô số ô code không vỡ khung", async () => {
+  await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gv1b@test.local", name: "gv", role: "teacher" }) }));
+  const cid = await page.evaluate(() => fetch("/api/class?a=classes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Lop 1B" }) }).then(r => r.json()).then(j => j.id));
+  await page.evaluate(id => Promise.all(["Bai A", "Bai B", "Bai C"].map(t => fetch("/api/class?a=assignments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ class: id, lesson: "l5", title: t, week: "Tuần 1", period: "", instructions: "", grading: "rating", q_max: null, need_photo: false, open_at: null, due_at: null }) }))), cid);
+  const code = await page.evaluate(id => fetch("/api/class?a=classes").then(r => r.json()).then(j => j.classes.find(c => c.id === id).join_code), cid);
+  const sctx = await B.newContext(); await sctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); const hs = await newPageIn(sctx);
+  await login(hs, "hs1b@test.local"); await hs.evaluate(c => joinClass(c), code); await sctx.close();
+  await page.goto(S.base + "/admin"); await page.waitForSelector("#classList button, #classList a");
+  await page.evaluate(() => document.querySelector("#classList button, #classList a").click()); await page.waitForTimeout(800);
+  await page.evaluate(() => [...document.querySelectorAll(".subtabs button")].find(b => /Tiến độ/.test(b.textContent)).click()); await page.waitForSelector("#progressTable table.prog");
+  const cols = () => page.$$eval("#progressTable table.prog thead th", t => t.map(x => x.textContent));
+  assert.ok(await page.isVisible("#pgOne")); assert.match(await page.textContent("#pgOne"), /Tất cả các bài \(3\)/);
+  assert.equal((await cols()).filter(t => /Bai [ABC]/.test(t)).length, 3);
+  const bid = await page.evaluate(() => [...document.querySelectorAll("#pgOne option")].find(o => o.textContent === "Bai B").value);
+  await page.selectOption("#pgOne", bid); await page.waitForFunction(() => document.querySelector("table.prog.one"));
+  const c = await cols(); assert.ok(c.some(t => /Bai B/.test(t)) && !c.some(t => /Bai [AC]/.test(t)), c.join("|"));
+  await page.selectOption("#pgOne", ""); assert.equal((await cols()).filter(t => /Bai [ABC]/.test(t)).length, 3);
+  // ô "x/y ô" không được dính style .cells của sổ tay (padding 120px)
+  assert.equal(await page.evaluate(() => { const s = document.createElement("span"); s.className = "pcc"; document.querySelector("#progressTable td.pc, #progressTable td").appendChild(s); const p = getComputedStyle(s).paddingBottom; s.remove(); return p; }), "0px");
+});
 test("trang Giáo viên: ô Mở từ mặc định là lúc này", async () => {
   await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvo@test.local", name: "gv", role: "teacher" }) }));
   await page.evaluate(() => fetch("/api/class?a=classes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Lop O" }) }));

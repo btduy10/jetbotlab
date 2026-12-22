@@ -130,7 +130,7 @@ $("#memberList").addEventListener("click", async e => {
 
 /* ---------- tiến độ: bảng học sinh × bài ---------- */
 window.CLASS_SUBTABS = Object.assign(window.CLASS_SUBTABS || {}, { progress: loadProgress });
-const PG = { d: null, week: "", sel: new Set() };   // sel: email học sinh đang chọn để chấm chung
+const PG = { d: null, week: "", one: "", sel: new Set() };   // one: id bài đang xem riêng ("" = tất cả)   // sel: email học sinh đang chọn để chấm chung
 const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m])/2; };
 const subKey = (aid, email) => aid + "|" + email;
 async function loadProgress(target){
@@ -141,6 +141,14 @@ async function loadProgress(target){
   sel.innerHTML = `<option value="">Tất cả các tuần</option>` + weeks.map(w => `<option>${esc(w)}</option>`).join("");
   if (weeks.includes(PG.week)) sel.value = PG.week; else PG.week = "";
   renderProgress();
+}
+// Ô "Xem một bài": danh sách bài trong tuần đang lọc; chọn một bài thì bảng chỉ còn cột đó (khỏi kéo ngang)
+function fillOne(){
+  const sel = $("#pgOne"); if (!sel || !PG.d) return;
+  const as = PG.d.assignments.filter(a => !PG.week || (a.week_label || "—") === PG.week);
+  if (!as.some(a => String(a.id) === PG.one)) PG.one = "";
+  sel.innerHTML = `<option value="">Tất cả các bài (${as.length})</option>` + as.map(a => `<option value="${a.id}">${esc(a.title || lessonTitle(a.lesson_id))}</option>`).join("");
+  sel.value = PG.one; sel.hidden = as.length < 2;
 }
 // Cờ gợi ý: cần hỗ trợ / có thể nâng cấp độ (theo các bài đang xem)
 function studentFlags(m, as, map, med){
@@ -161,7 +169,9 @@ function studentFlags(m, as, map, med){
 }
 function renderProgress(){
   const d = PG.d, el = PG.el || $("#progressTable"); if (!d) return;
-  const as = d.assignments.filter(a => !PG.week || (a.week_label || "—") === PG.week);
+  fillOne();
+  const as = d.assignments.filter(a => (!PG.week || (a.week_label || "—") === PG.week) && (!PG.one || String(a.id) === PG.one));
+  if (PG.one && PG.bulk) PG.bulk.aid = +PG.one;
   if (!d.members.length || !as.length){ el.innerHTML = `<div class="empty">${!d.members.length ? "Lớp chưa có học sinh." : "Chưa có bài được giao trong tuần này."}</div>`; return; }
   const map = new Map(d.subs.map(s => [subKey(s.assignment_id, s.email), s]));
   const med = new Map(as.map(a => [a.id, median(d.subs.filter(s => s.assignment_id === a.id).map(s => s.active_seconds))]));
@@ -172,7 +182,7 @@ function renderProgress(){
     const icon = s.completed ? "★" : s.status === "submitted" ? "✓" : "◐", cls = s.completed ? "done" : s.status === "submitted" ? "sub" : "wip";
     const cellTxt = s.cells_total ? `${s.cells_ok}/${s.cells_total} ô` : "";
     const tip = gradeTip(a, s).slice(3) + (qDetail(a, s) ? " · " : "") + `${s.status === "submitted" ? "Đã nộp" + (late ? " (muộn)" : "") : "Đang làm"} · ${s.runs_count} lần chạy · ${Math.round(s.active_seconds/60)} phút${s.cells_total ? ` · ${s.cells_ok}/${s.cells_total} ô code đã chạy${s.cells_err ? `, ${s.cells_err} ô lỗi` : ""}` : ""}${s.photos ? ` · ${s.photos} ảnh` : ""}${s.best ? ` · tốt nhất ${(s.best.reachT ?? s.best.time).toFixed(1)} s` : ""}${s.robot_verified ? " · đã kiểm chứng robot thật" : ""}${s.total !== null ? (s.returned_at ? " · đã trả bài" : " · chưa trả bài") : ""}`;
-    return `<td class="pc ${cls}${late ? " late" : ""}" title="${esc(tip)}"><a href="/?review=${s.id}" target="_blank" rel="noopener"><span class="ic">${icon}</span>${hasGrade(s) ? `<b class="${s.returned_at ? "ret" : "draft"}${s.rating ? " rt rt-" + s.rating : ""}">${esc(String(gradeTxt(s)))}</b>` : ""}<small>${s.runs_count}× · ${Math.round(s.active_seconds/60)}′${cellTxt ? ` · <span class="cells${s.cells_ok < s.cells_total || s.cells_err ? " part" : ""}">${cellTxt}</span>` : ""}${s.photos ? ` · ảnh ${s.photos}` : ""}${s.robot_verified ? " · robot thật ✓" : ""}</small></a></td>`;
+    return `<td class="pc ${cls}${late ? " late" : ""}" title="${esc(tip)}"><a href="/?review=${s.id}" target="_blank" rel="noopener"><span class="ic">${icon}</span>${hasGrade(s) ? `<b class="${s.returned_at ? "ret" : "draft"}${s.rating ? " rt rt-" + s.rating : ""}">${esc(String(gradeTxt(s)))}</b>` : ""}<small>${s.runs_count}× · ${Math.round(s.active_seconds/60)}′${cellTxt ? ` · <span class="pcc${s.cells_ok < s.cells_total || s.cells_err ? " part" : ""}">${cellTxt}</span>` : ""}${s.photos ? ` · ảnh ${s.photos}` : ""}${s.robot_verified ? " · robot thật ✓" : ""}</small></a></td>`;
   };
   const vis = d.members.map(m => m.email), all = vis.length && vis.every(e => PG.sel.has(e));
   const head = `<tr><th class="ck"><input type="checkbox" id="pgAll" aria-label="Chọn tất cả"${all ? " checked" : ""}></th><th class="stt">STT</th><th>Nhóm</th><th>Học sinh</th>${as.map(a => `<th title="${esc(lessonTitle(a.lesson_id))}">${esc(a.title || lessonTitle(a.lesson_id))}<small>${esc([a.period_label, a.due_at ? "hạn " + fmtDate(a.due_at) : ""].filter(Boolean).join(" · "))}</small></th>`).join("")}<th>Gợi ý</th></tr>`;
@@ -180,10 +190,11 @@ function renderProgress(){
     return `<tr${PG.sel.has(m.email) ? ' class="picked"' : ""}><td class="ck"><input type="checkbox" data-pick="${esc(m.email)}" aria-label="Chọn ${esc(m.name || m.email)}"${PG.sel.has(m.email) ? " checked" : ""}></td><td class="stt">${i + 1}</td><td class="grp">${esc(m.group || "")}</td><td><b>${esc(m.name || m.email)}</b><small>${esc(m.email)}${m.joined ? "" : " · chưa đăng nhập"}</small></td>${as.map(a => cell(a, m)).join("")}
       <td class="flags">${f.help.length ? `<span class="flag help" title="${esc(f.help.join(", "))}">Cần hỗ trợ</span>` : ""}${f.up ? '<span class="flag up">Có thể nâng cấp độ</span>' : ""}</td></tr>`; }).join("");
   const foot = `<tr class="sum"><td></td><td></td><td></td><td>Tổng</td>${as.map(a => { const ss = d.subs.filter(s => s.assignment_id === a.id); return `<td>${ss.filter(s => s.status === "submitted").length}/${d.members.length} nộp · ${ss.filter(s => s.completed).length} ★</td>`; }).join("")}<td></td></tr>`;
-  el.innerHTML = bulkBar(as) + `<div class="tblwrap"><table class="tbl prog"><thead>${head}</thead><tbody>${rows}${foot}</tbody></table></div>
+  el.innerHTML = bulkBar(as) + `<div class="tblwrap"><table class="tbl prog${as.length === 1 ? " one" : ""}"><thead>${head}</thead><tbody>${rows}${foot}</tbody></table></div>
     <p class="a-hint">— chưa mở · ◐ đang làm · ✓ đã nộp · ★ đạt tiêu chí · Tốt / Khá / Đạt / Chưa đạt là xếp loại, số là điểm /10 của bài kiểm tra (<b class="draft">nghiêng</b> = chưa trả bài, học sinh chưa thấy) · “3× · 12′ · 7/9 ô · ảnh 2” = 3 lần chạy, 12 phút, 7 trên 9 ô code đã chạy được với code hiện tại, 2 ảnh. Bấm vào ô để xem code, ảnh, chạy lại và chấm.</p>`;
 }
 $("#pgWeek").addEventListener("change", e => { PG.week = e.target.value; renderProgress(); });
+$("#pgOne").addEventListener("change", e => { PG.one = e.target.value; renderProgress(); });
 /* ---------- chấm chung: chọn học sinh (tất cả / theo nhóm / từng em) rồi chấm một bài cho cả nhóm ---------- */
 // Kết quả một bài làm: xếp loại (bài thường) hoặc điểm /10 (bài kiểm tra)
 const RATE = { T: "Tốt", K: "Khá", D: "Đạt", C: "Chưa đạt" };
@@ -219,7 +230,7 @@ $("#progressTable").addEventListener("change", e => {
   const t = e.target;
   if (t.id === "pgAll") return PG.pick(PG.d.members.map(m => m.email), t.checked);
   if (t.dataset.pick) return PG.pick([t.dataset.pick], t.checked);
-  if (t.classList.contains("pick-a")){ PG.bulk.aid = +t.value; return renderProgress(); }
+  if (t.classList.contains("pick-a")){ PG.bulk.aid = +t.value; if (PG.one) PG.one = t.value; return renderProgress(); }
   const f = t.closest("#pgBulk"); if (!f) return;
   const b = PG.bulk; if (f.elements.q0) b.q = b.q.map((_, i) => +f.elements["q" + i].value); if (f.elements.task){ b.task = +f.elements.task.value; b.optim = +f.elements.optim.value; b.code = +f.elements.code.value; } if (f.elements.rating) b.rating = f.elements.rating.value;
   b.ret = f.elements.ret.checked; b.overwrite = !!(f.elements.overwrite && f.elements.overwrite.checked); b.comment = f.elements.comment.value;
