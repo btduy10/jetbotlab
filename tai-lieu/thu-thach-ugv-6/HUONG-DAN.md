@@ -15,9 +15,9 @@ Bài dạy 45 phút theo outline *UGV Challenge_Outline 45 phut_EN-VI_v2*. **Mô
 
 ![Sa bàn](tt6-ugv.png)
 
-- Đường kín 3,6 × 2,4 m, dài khoảng 7,2 m: **khúc cua rộng** bên trái (bán kính 0,72 m), **khúc cua gấp** bên phải (0,42 m), hai đoạn thẳng. Khác sa bàn Thử thách 4 (không có nhánh nối, hai khúc cua khác nhau).
+- Sa bàn 4,0 × 2,4 m, đường kín dài khoảng 8,0 m nằm **chéo** sa bàn: **khúc cua rộng** bên trái (bán kính 0,6 m), **khúc cua gấp** bên phải (0,42 m), và một **đoạn cong vào – ra** (chữ S, lệch 28 cm) trên đoạn đường phía dưới. Khác sa bàn Thử thách 4 (không có nhánh nối).
 - **XUẤT PHÁT** ở đoạn thẳng trên, chạy **theo chiều kim đồng hồ**. **Ô ĐÍCH** nằm ngay sau vạch xuất phát: robot phải chạy **trọn một vòng** mới tới.
-- **4 vật cản** (hộp cam): giữa đoạn thẳng trên, ngay sau khúc cua gấp, cuối đoạn thẳng dưới, đỉnh khúc cua rộng.
+- **4 vật cản** (hộp cam): đoạn thẳng trên, cuối khúc cua gấp, sau đoạn cong vào – ra, đầu khúc cua rộng.
 
 ## 3. Cấu trúc bài (theo tiến trình 45 phút)
 
@@ -33,8 +33,8 @@ Bài dạy 45 phút theo outline *UGV Challenge_Outline 45 phut_EN-VI_v2*. **Mô
 
 ## 4. Mô hình có sẵn và mô hình dự phòng
 
-- **Bước 0** ghi mô hình bám đường đã đào tạo sẵn trên sa bàn này (200 ảnh, 50 epoch). Đã thử: chỉ dùng mô hình này, robot chạy trọn vòng về ĐÍCH, lệch tâm đường tối đa khoảng 10 cm (đường rộng 36 cm), steering gain mặc định 0,04.
-- **Ô 2.6 (dự phòng)**: mô hình tránh vật cản của giáo viên. Chỉ cho nhóm chạy khi **đến phút 25 chưa đào tạo xong** (outline, Hoạt động 4); nhóm ghi rõ vào handout. Mô hình dự phòng đạt độ chính xác khoảng 0,85–0,89; nếu robot dừng nhầm khi đường trống, tăng **blocked threshold** lên 0,6.
+- **Bước 0** ghi mô hình bám đường đã đào tạo sẵn trên sa bàn này (240 ảnh, 50 epoch).
+- **Ô 2.6 (dự phòng)**: mô hình tránh vật cản của giáo viên. Chỉ cho nhóm chạy khi **đến phút 25 chưa đào tạo xong** (outline, Hoạt động 4); nhóm ghi rõ vào handout. Mô hình dự phòng đạt độ chính xác khoảng 0,9; nếu robot dừng nhầm khi đường trống, tăng **blocked threshold** lên 0,6.
 - Tệp `.pth` trên JetBot ảo là mô hình của mô phỏng, **không dùng được trên JetBot thật** (và tệp `.pth` của JetBot thật cũng không chạy được trên JetBot ảo). Trên JetBot thật dùng tệp `path_following_model_optimized.pth` có sẵn, bỏ qua Bước 0.
 - Bước 0 và ô 2.6 cần bản JetBot Lab có sửa lỗi ngày 22/12/2026 (nhận tệp mô hình ghi bằng `open(...)`). Nếu trang chưa cập nhật mà Bước 0 báo lỗi: mở bảng **Tệp** → **Tải lên** → chọn tệp **`path_following_model_optimized.pth`** trong thư mục này.
 
