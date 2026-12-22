@@ -500,9 +500,12 @@ input[type=file]{display:none}
 .pfw-slider.vertical input{writing-mode:vertical-lr;direction:rtl;width:22px;height:120px}
 .pfw-html h1,.pfw-html h2,.pfw-html h3,.pfw-html h4{margin:4px 0;font-size:14px}
 /* bảng Tệp (ổ đĩa ảo) */
-.fm-bar{display:flex;gap:6px;padding:4px 14px 8px}
-.fm-bar button{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:var(--fg);font-size:12px;transition:border-color .12s ease,color .12s ease}
+.fm-bar{display:flex;flex-wrap:wrap;gap:6px;padding:4px 14px 8px}
+.fm-bar button{white-space:nowrap;display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 9px;border:1px solid var(--line);border-radius:var(--r);background:var(--panel);color:var(--fg);font-size:12px;transition:border-color .12s ease,color .12s ease}
 @media (hover:hover) and (pointer:fine){.fm-bar button:hover{border-color:var(--accent);color:var(--accent-ink)}}
+.fm-bar .fm-clear{margin-left:auto;color:var(--err)}
+@media (hover:hover) and (pointer:fine){.fm-bar .fm-clear:hover{border-color:var(--err);color:var(--err)}}
+.fm-bar .fm-clear + button[data-fm="refresh"]{margin-left:0}
 .fm-bar button[data-fm="refresh"]{margin-left:auto;padding:0 7px}
 .fm-path{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:2px 14px 6px;font-size:12px}
 .fm-path i{color:var(--muted);font-style:normal}

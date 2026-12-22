@@ -738,6 +738,24 @@ test("chuyển bài mà ghi hỏng giữa chừng thì bản gốc còn nguyên"
   await page.evaluate(() => { IDBObjectStore.prototype.put = put0; }); assert.match(JSON.stringify(await page.evaluate(() => KHO.read("guest"))), /QUY/); await logout(page); assert.equal(await src(page), "# QUY");
 });
 
+test("bảng Tệp: nút Xoá tất cả xoá mọi tệp và thư mục trong thư mục đang mở (hỏi trước), thư mục trống thì không hiện nút", async () => {
+  page.on("dialog", d => d.accept());
+  const r = await page.evaluate(async () => {
+    PF._api.vfs_makedirs("ds/free", true); PF._api.vfs_write_frame("ds/free/a.jpg", aiCapture()); PF._api.vfs_write_text("ds/b.txt", "B"); PF._api.vfs_write_text("m.txt", "M");
+    openDrawer("files"); await wait(200);
+    const btn = () => document.querySelector('#drawer [data-fm="clear"]');
+    // vào thư mục ds: chỉ xoá trong ds
+    document.querySelector('#drawer .fm-row[data-p="ds"] .fm-open').click(); await wait(100);
+    btn().click(); await wait(200);
+    const inDs = { ds: PF._api.vfs_listdir("ds"), root: PF._api.vfs_listdir("").sort(), hidden: !btn() };
+    document.querySelector('#drawer [data-cd=""]').click(); await wait(100);
+    btn().click(); await wait(200);
+    return { inDs, root: PF._api.vfs_listdir(""), hidden: !btn(), empty: !!document.querySelector("#drawer .fm-empty") };
+  });
+  assert.deepEqual(r.inDs, { ds: [], root: ["ds", "m.txt"], hidden: true });
+  assert.deepEqual(r.root, []); assert.equal(r.hidden, true); assert.equal(r.empty, true);
+});
+
 test("ảnh, đổi tên, xoá thư mục trong bảng Tệp còn đúng sau khi tải lại", async () => {
   await page.evaluate(async () => { PF._api.vfs_makedirs("d", true); PF._api.vfs_write_frame("d/a.jpg", aiCapture()); PF._api.vfs_write_text("d/b.txt", "B"); PF._api.vfs_write_text("z.txt", "Z"); PF._api.vfs_remove("z.txt", false); await KHO.flush(); });
   await page.reload(); await page.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns !== null && window.PF);

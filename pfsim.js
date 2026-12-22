@@ -1605,6 +1605,7 @@ PF.renderFiles = el => {
     <div class="fm-bar">
       <button data-fm="upload">${IC.up}<span>${L("Tải lên", "Upload")}</span></button>
       <button data-fm="mkdir">${IC.nd}<span>${L("Thư mục mới", "New folder")}</span></button>
+      ${rows.length ? `<button data-fm="clear" class="fm-clear" title="${L("Xoá mọi tệp và thư mục trong thư mục đang mở", "Delete every file and folder in this folder")}">${IC.del}<span>${L("Xoá tất cả", "Delete all")}</span></button>` : ""}
       <button data-fm="refresh" title="${L("Làm mới", "Refresh")}">${IC.rf}</button>
       <input type="file" class="fm-in" multiple>
     </div>
@@ -1637,6 +1638,12 @@ async function fmClick(e){
     const bad = vEntries(FM.dir).filter(r => isBroken(r.name, r.meta));
     if (!confirm(L(`Xoá ${bad.length} ảnh hỏng trong thư mục này?`, `Delete ${bad.length} broken images in this folder?`))) return;
     bad.forEach(r => vRemove(r.path, false)); toast(L(`Đã xoá ${bad.length} ảnh hỏng`, `Deleted ${bad.length} broken images`)); return rerender();
+  }
+  if (a === "clear"){
+    const all = vEntries(FM.dir); if (!all.length) return;
+    const n = all.reduce((k, r) => k + (r.dir ? filesUnder(r.path).length : 1), 0), where = FM.dir ? `"${FM.dir.split("/").pop()}"` : "Notebooks";
+    if (!confirm(L(`Xoá tất cả ${all.length} mục (${n} tệp) trong ${where}? Không khôi phục được.`, `Delete all ${all.length} items (${n} files) in ${where}? This cannot be undone.`))) return;
+    all.forEach(r => vRemove(r.path, true)); toast(L(`Đã xoá ${n} tệp`, `Deleted ${n} files`)); return rerender();
   }
   if (!p) return;
   if (a === "del"){
