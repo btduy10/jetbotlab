@@ -33,7 +33,7 @@ beforeEach(async () => { problems = []; await open(); });
 afterEach(async () => { await ctx.close(); assert.deepEqual(problems, []); });
 
 const OBSERVE = body => `from jetbot import Robot, Camera\nimport numpy\nrobot = Robot()\ncamera = Camera()\ndef execute(change):\n${body}\ncamera.observe(execute, names='value')`;
-const HEAVY = OBSERVE("    s = 0\n    for i in range(60000):\n        s += i\n    robot.set_motors(0.3, 0.3)");
+const HEAVY = OBSERVE("    s = 0\n    for i in range(4000000):\n        s += i\n    robot.set_motors(0.3, 0.3)");   // dài hơn CB_YIELD (1 giây) để vẫn bấm Dừng được giữa chừng
 const SLEEPY = "import time\n" + OBSERVE("    time.sleep(0.4)\n    robot.set_motors(0.3, 0.3)");
 const DRIVE = OBSERVE("    robot.set_motors(0.3, 0.3)");
 const cmd = () => page.evaluate(() => SIM.cmd.slice());
@@ -92,6 +92,21 @@ test("nút Chạy (duy nhất) chạy từng ô, đi qua cả ô ghi chú, bắt
     return { at, out: outs() };
   });
   assert.deepEqual(r.at, [0, 1, 2, 3, 1]); assert.equal(r.out[1].trim(), "b");
+});
+
+test("máy chậm (Skulpt tạm dừng giữa chừng): hàm camera gọi torch không báo lỗi biến chưa gán", { timeout: 120000 }, async () => {
+  // lỗi cũ: tạm dừng rơi vào giữa hàm thư viện (softmax, __call__…) thì chạy tiếp mất biến cục bộ: "local variable 'x' referenced before assignment"
+  const r = await page.evaluate(async () => {
+    await runAll(["import torch, torchvision\nimport torch.nn.functional as F\nimport torchvision.transforms as transforms\nimport PIL.Image\nfrom jetbot import Robot, Camera\nrobot = Robot()\ncamera = Camera()\n" +
+      "m = torchvision.models.resnet18(pretrained=False)\nm.fc = torch.nn.Linear(512, 2)\nmean = torch.Tensor([0.485, 0.456, 0.406]).cuda().half()\nstd = torch.Tensor([0.229, 0.224, 0.225]).cuda().half()\n" +
+      "n = [0]\ndef preprocess(image):\n    image = PIL.Image.fromarray(image)\n    image = transforms.functional.to_tensor(image).half()\n    image.sub_(mean[:, None, None]).div_(std[:, None, None])\n    return image[None, ...]\n" +
+      "def execute(change):\n    p = float(F.softmax(m(preprocess(change['new'])), dim=1).flatten()[0])\n    n[0] += 1\n    robot.set_motors(0.1, 0.1)\ncamera.observe(execute, names='value')"]);
+    const yl = Sk.yieldLimit; Sk.yieldLimit = 0;   // ép tạm dừng ở mọi chỗ có thể, như máy rất chậm
+    try { await wait(4000); } finally { Sk.yieldLimit = yl; }
+    const out = outs()[0]; document.querySelector("#bStop").click(); await wait(300);
+    return { out, frames: Sk.ffi.remapToJs(Sk.sysmodules.mp$subscript(new Sk.builtin.str("__main__")).$d.n)[0] };
+  });
+  assert.doesNotMatch(r.out, /Error/, r.out); assert.ok(r.frames >= 3, "hàm camera phải chạy nhiều khung hình: " + r.frames);
 });
 
 /* ---------- phiên chạy: Dừng và chấm lượt chạy ---------- */

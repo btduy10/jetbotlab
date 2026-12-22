@@ -381,10 +381,17 @@ function setCell(id, cell){ const w = PF.widgets.get(id); if (!w) return; w.cell
 function wDisplay(id){ const cell = K.cb || K.cur; if (!cell) return; const el = wEl(id); setCell(id, cell); cell.out.appendChild(el); }
 
 /* ---------- gọi hàm Python từ JavaScript (nút bấm ảnh, camera.observe, traitlets.dlink) ---------- */
+// Hàm camera chạy mỗi khung hình: cho chạy liền một mạch tới CB_YIELD ms (thay vì 25 ms) rồi mới tạm dừng.
+// Máy chậm mà tạm dừng giữa một lần gọi hàm thư viện (mạng nơ-ron, softmax…) thì Skulpt chạy tiếp hay mất biến cục bộ
+// ("local variable 'x' referenced before assignment"), robot đứng lại. Hàm chạy lâu hơn CB_YIELD vẫn tạm dừng được để bấm Dừng.
+const CB_YIELD = 1000;
 async function callPy(fn, args, cell, tk){
-  try { return await RUN.exec(() => Sk.misceval.callsimOrSuspendArray(fn, args), cell, tk); }
+  const yl = Sk.yieldLimit;
+  try {
+    return await RUN.exec(() => { Sk.yieldLimit = Math.max(yl, CB_YIELD); Sk.lastYield = Date.now(); return Sk.misceval.callsimOrSuspendArray(fn, args); }, cell, tk);
+  }
   catch (e){ if (!RUN.isStop(e)){ if (cell) outError(cell, e); else console.error(e); } throw e; }
-  finally { K.cb = null; }
+  finally { K.cb = null; if (Sk.yieldLimit === Math.max(yl, CB_YIELD)) Sk.yieldLimit = yl; }
 }
 
 /* ---------- camera stream: dlink ảnh camera vào widget + observe('value') ---------- */
