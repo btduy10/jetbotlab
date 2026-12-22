@@ -1437,7 +1437,15 @@ function install(){
       } catch (e){ throw pyErr(e.message); }
     });
     $loc.read = new Sk.builtin.func(function(self){ try { return S(PF._api.vfs_read_text(self.$vp)); } catch (e){ throw pyErr(e.message); } });
-    $loc.close = new Sk.builtin.func(function(self){ if (!self.$vclosed && /[wa]/.test(self.$vm) && !self.$vimg){ const prev = /a/.test(self.$vm) && vExists(self.$vp) ? PF._api.vfs_read_text(self.$vp) : ""; vPut(self.$vp, { k: "text", size: 0 }, prev + self.$vbuf.join("")); } self.$vclosed = true; return N; });
+    $loc.close = new Sk.builtin.func(function(self){
+      if (!self.$vclosed && /[wa]/.test(self.$vm) && !self.$vimg){
+        const prev = /a/.test(self.$vm) && vExists(self.$vp) ? PF._api.vfs_read_text(self.$vp) : "", s = prev + self.$vbuf.join("");
+        // bài học kèm sẵn mô hình: nội dung tệp .pth tải về từ JetBot Lab → lưu thành mô hình như khi Tải lên
+        const o = /\.(pth|pt)$/i.test(self.$vp) ? modelJson(s) : null;
+        if (o) vPut(self.$vp, { k: "model", arch: o.arch, out: o.out, H: o.H, size: Math.round(o.data.length*0.75) }, o.data); else vPut(self.$vp, { k: "text", size: 0 }, s);
+      }
+      self.$vclosed = true; return N;
+    });
     $loc.__enter__ = new Sk.builtin.func(function(self){ return self; });
     $loc.__exit__ = new Sk.builtin.func(function(self){ Sk.misceval.callsimArray(Sk.abstr.gattr(self, S("close")), []); return Sk.builtin.bool.false$; });
   }, "VirtualFile", []);
@@ -1524,6 +1532,12 @@ function imgToCanvas(p, size){
   g.putImageData(im, 0, 0); if (!size || size === R) return a;
   const b = document.createElement("canvas"); b.width = b.height = size; const gb = b.getContext("2d"); gb.imageSmoothingEnabled = true; gb.imageSmoothingQuality = "high"; gb.drawImage(a, 0, 0, size, size); return b;
 }
+// nội dung tệp .pth tải về từ JetBot Lab (JSON có format = MODEL_TAG) → { arch, out, H, data }; không phải thì null
+function modelJson(s){
+  let o = null; try { o = JSON.parse(s); } catch (e){ return null; }
+  if (!o || o.format !== MODEL_TAG || typeof o.data !== "string") return null;
+  return { arch: ARCH[o.arch] ? o.arch : "mlp", out: o.out, H: o.H, data: o.data };
+}
 async function fileBytes(p){
   const m = vMeta(p), raw = vData(p);
   if (m.k === "img"){ const blob = await new Promise(r => imgToCanvas(p, 224).toBlob(r, /\.png$/i.test(p) ? "image/png" : "image/jpeg", 0.92)); return new Uint8Array(await blob.arrayBuffer()); }
@@ -1548,9 +1562,9 @@ async function putBytes(p, bytes){
   if (parent(p) && !vIsDir(parent(p))) vMakedirs(parent(p));
   if (isImgName(name)) return putImageBytes(p, bytes);
   if (/\.(pth|pt)$/i.test(name)){
-    let o = null; try { o = JSON.parse(new TextDecoder().decode(bytes)); } catch (e){}
-    if (!o || o.format !== MODEL_TAG) throw new Error(L(`${name}: mô hình PyTorch thật (resnet18…) không chạy được trong mô phỏng. Chỉ tải lên được tệp .pth đã tải về từ JetBot Lab.`, `${name}: a real PyTorch model cannot run in the simulator. Only .pth files downloaded from JetBot Lab can be uploaded.`));
-    return vPut(p, { k: "model", arch: ARCH[o.arch] ? o.arch : "mlp", out: o.out, H: o.H, size: Math.round(o.data.length*0.75) }, o.data);
+    const o = modelJson(new TextDecoder().decode(bytes));
+    if (!o) throw new Error(L(`${name}: mô hình PyTorch thật (resnet18…) không chạy được trong mô phỏng. Chỉ tải lên được tệp .pth đã tải về từ JetBot Lab.`, `${name}: a real PyTorch model cannot run in the simulator. Only .pth files downloaded from JetBot Lab can be uploaded.`));
+    return vPut(p, { k: "model", arch: o.arch, out: o.out, H: o.H, size: Math.round(o.data.length*0.75) }, o.data);
   }
   if (bytes.length > 300000) throw new Error(L(`${name}: tệp quá lớn cho ổ đĩa ảo (tối đa 300 KB).`, `${name}: too large for the virtual disk (max 300 KB).`));
   const s = new TextDecoder().decode(bytes); vPut(p, { k: "text", size: bytes.length }, s);

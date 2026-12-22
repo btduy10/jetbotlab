@@ -208,6 +208,17 @@ test("bài 14 → 15 → 16: notebook gốc chạy hết, mô hình được lư
   assert.deepEqual(r.e15, []); assert.deepEqual(r.e16, []); assert.equal(r.pth.length, 2); assert.equal(r.cmd, "0,0");
 });
 
+test("bài học kèm sẵn mô hình: open('x.pth', 'w') ghi nội dung tệp .pth tải về từ JetBot Lab → torch.load dùng được", { timeout: 120000 }, async () => {
+  const r = await page.evaluate(async () => {
+    await runAll(["import torch, torchvision\nm = torchvision.models.resnet18(pretrained=False)\nm.fc = torch.nn.Linear(512, 2)\ntorch.save(m.state_dict(), 'goc.pth')"]);
+    const f = KHO.get("f:goc.pth"), js = JSON.stringify({ format: "jetbotlab-model", v: 1, arch: f.m.arch, out: f.m.out, H: f.m.H, data: f.d });
+    await runAll([`import torch, torchvision\nwith open('co_san.pth', 'w') as f:\n    f.write(${JSON.stringify(js)})\nm = torchvision.models.resnet18(pretrained=False)\nm.fc = torch.nn.Linear(512, 2)\nm.load_state_dict(torch.load('co_san.pth'))\nprint('ok')`]);
+    const g = KHO.get("f:co_san.pth");
+    return { out: outs()[0].trim(), kind: g && g.m.k, same: g && g.d === f.d };
+  });
+  assert.equal(r.out, "ok"); assert.equal(r.kind, "model"); assert.equal(r.same, true);
+});
+
 test("tránh vật cản kiểu NVIDIA: nút add free/blocked lưu ảnh, ImageFolder + cross_entropy huấn luyện, softmax ra xác suất", { timeout: 240000 }, async () => {
   const r = await page.evaluate(async () => {
     const collect = `import ipywidgets.widgets as widgets
