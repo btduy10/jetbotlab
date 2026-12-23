@@ -225,3 +225,43 @@ label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:
 .adm-tabs button{border-radius:9px}
 .adm-tabs button[aria-pressed="true"]{background:var(--gl-bg-h);border-color:transparent;box-shadow:var(--gl-hi),0 1px 3px rgb(16 24 40 / .12)}
 @media (prefers-reduced-transparency: reduce){ .btn,.adm-tabs{background:var(--panel)} }
+
+/* ===== Bố trí gọn trang Giáo viên ===== */
+/* đầu lớp: một dòng — tên lớp · mã lớp · Mời học sinh ▾ · ⋯ */
+.clshead{flex-wrap:wrap}
+.clshead h1{margin:0}
+.jchip{font:700 14px var(--f-code);letter-spacing:.14em;color:var(--accent-ink);background:var(--accent-soft);border:1px dashed color-mix(in srgb, var(--accent) 45%, transparent);border-radius:8px;padding:4px 10px;cursor:copy}
+.jchip:hover{border-style:solid}
+.menu{position:relative}
+.menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:220px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;box-shadow:0 12px 32px -10px rgb(16 24 40 / .28);display:grid;gap:10px}
+.menu-pop.clsbox{width:min(360px, 90vw)}
+.menu-pop p{margin:0;font-size:13px}
+.menu-acts{display:flex;gap:6px;flex-wrap:wrap}
+.menu-list{padding:6px;gap:2px;min-width:180px}
+.menu-list button{all:unset;box-sizing:border-box;display:block;width:100%;padding:8px 10px;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px;color:var(--fg)}
+.menu-list button:hover,.menu-list button:focus-visible{background:var(--panel-2)}
+.menu-list button.danger{color:var(--err)}
+.menu-list button[hidden]{display:none}
+.btn.more{min-width:38px;padding:0 10px;font-size:18px;line-height:1}
+.tchwrap{margin-top:0}
+.tchwrap .drivebox{border-top:0;padding-top:0}
+/* thanh tiêu đề mục: chữ bên trái, nút chính (+ Giao bài mới…) bên phải */
+.sec-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 0 10px;min-height:38px}
+.sec-h h2{margin:0;font-size:16px}
+.a-bar > .btn.primary{margin-left:auto}
+/* nút gửi form: cuối form, bên phải, cạnh Huỷ */
+#fClass,#fMembers,#fAssign,#fFiles,#fNews{margin-bottom:14px}
+#fMembers .actions,#fAssign .actions,#fFiles .actions,#fNews .actions,.subpane[data-sub="live"] .actions{justify-content:flex-end}
+#fAssign .actions .msg,#fFiles .actions .muted{margin-right:auto}
+#fClass{align-items:center;padding:12px}
+/* tab Tiến độ: ô lọc bên trái, Làm mới / Tải CSV bên phải */
+.pgbar{align-items:center;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
+.pgbar .grow{flex:1}
+#filesDrive{margin:0 0 10px}
+#filesDrive:empty{display:none}
+#filesDrive.drivebox{border-top:1px solid var(--line);padding-top:10px}
+/* danh sách Bài học: nút ↑↓ chỉ hiện khi rê chuột / chọn dòng (máy cảm ứng vẫn hiện) */
+@media (hover:hover) and (pointer:fine){
+  .row .order{opacity:0;transition:opacity .12s ease}
+  .row:hover .order,.row:focus-within .order{opacity:1}
+}

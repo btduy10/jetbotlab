@@ -488,3 +488,22 @@ async function boot(){
   await loadData(); showTab(new URLSearchParams(location.search).get("tab") || (ME_USER.password ? "lessons" : "classes"));
 }
 boot().catch(e => showLogin(e.message));
+
+/* ---------- nút mở form (+ Giao bài mới…), nút Huỷ, và menu thả xuống (Mời học sinh ▾, ⋯) ---------- */
+function openForm(id, on = true){
+  const f = document.getElementById(id); if (!f) return;
+  f.hidden = !on; document.querySelectorAll(`[data-open="${id}"]`).forEach(b => b.hidden = on);
+  if (on){ const x = f.querySelector("select,textarea,input:not([type=hidden]):not([type=checkbox]):not([type=file])"); if (x) x.focus({ preventScroll: true }); f.scrollIntoView({ block: "nearest" }); }
+}
+function closeMenu(p){ p.hidden = true; const b = p.previousElementSibling; if (b) b.setAttribute("aria-expanded", "false"); }
+document.addEventListener("click", e => {
+  const o = e.target.closest("[data-open]"); if (o){ openForm(o.dataset.open, true); return; }
+  const c = e.target.closest("[data-cancel]"); if (c){ openForm(c.dataset.cancel, false); return; }
+  const m = e.target.closest("[data-menu]");
+  document.querySelectorAll(".menu-pop:not([hidden])").forEach(p => {
+    if (m && p === m.nextElementSibling) return;
+    if (!p.contains(e.target) || e.target.closest(".menu-list button")) closeMenu(p);
+  });
+  if (m){ const p = m.nextElementSibling, on = p.hidden; p.hidden = !on; m.setAttribute("aria-expanded", String(on)); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll(".menu-pop:not([hidden])").forEach(closeMenu); });

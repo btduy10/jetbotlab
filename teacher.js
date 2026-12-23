@@ -23,11 +23,12 @@ async function loadClasses(){
       <div><b>${esc(c.name)}${c.archived ? '<span class="badge">đã lưu trữ</span>' : ""}<span class="badge code">${esc(c.join_code || "")}</span></b>
       <div class="a-meta">${c.members} học sinh · ${c.assignments} bài được giao${ME_USER.role === "admin" && !c.mine ? " · GV " + esc(c.teacher_email) : ""}${(c.teachers || []).length ? " · GV dạy: " + esc(c.teachers.join(", ")) : ""}${ME_USER.role !== "admin" && !c.mine ? " · được admin phân công" : ""}${c.note ? " · " + esc(c.note) : ""}</div></div>
       <div class="acts"><button data-a="open">Mở lớp</button></div></div>`).join("") : '<div class="empty">Chưa có lớp nào. Nhập tên lớp ở trên để tạo.</div>';
+    if (!TC.classes.length) openForm("fClass");
   } catch (e){ el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 $("#fClass").addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target;
-  try { const j = await api("/api/class?a=classes", { method: "POST", body: JSON.stringify({ name: f.elements.name.value, note: f.elements.note.value }) }); f.reset(); toast("Đã tạo lớp"); await loadClasses(); openClass(j.id); }
+  try { const j = await api("/api/class?a=classes", { method: "POST", body: JSON.stringify({ name: f.elements.name.value, note: f.elements.note.value }) }); f.reset(); openForm("fClass", false); toast("Đã tạo lớp"); await loadClasses(); openClass(j.id); }
   catch (x){ toast(x.message); }
 });
 $("#classList").addEventListener("click", e => { const b = e.target.closest("button[data-a=open]"); if (b) openClass(+b.closest(".row").dataset.id); });
@@ -53,11 +54,14 @@ function renderClsBox(){
     : ME_USER.drive
     ? `<span class="ok">✓ Đã kết nối Google Drive</span>${c.drive_link ? ` · <a href="${esc(c.drive_link)}" target="_blank" rel="noopener">Thư mục ảnh của lớp ↗</a>` : ""}${ME_USER.driveLink ? ` · <a href="${esc(ME_USER.driveLink)}" target="_blank" rel="noopener">Thư mục gốc ↗</a>` : ""}`
     : `<span class="muted">Kết nối Google Drive để học sinh nộp được ảnh (lưu trong Drive của bạn).</span> <a class="btn" href="/api/auth?a=google&amp;drive=1&amp;next=${encodeURIComponent("/admin?tab=classes")}">Kết nối Google Drive</a>`;
-  el.innerHTML = `<div class="joinbox"><span class="bar-lbl">Mã lớp</span><b class="jcode">${esc(c.join_code || "——")}</b>
-      <button class="btn" id="jcCopyLink">Chép link mời</button><button class="btn ghost" id="jcCopyCode">Chép mã</button>
-      <label class="check"><input type="checkbox" id="jcOpen"${c.join_open !== false ? " checked" : ""}> Cho học sinh tự vào lớp</label>
-      <button class="btn ghost" id="jcReset">Đổi mã</button></div>
-    <div class="drivebox">${drive}</div>${ME_USER.role === "admin" ? `<div class="drivebox tchbox" id="tchBox"></div>` : ""}`;
+  // mã lớp ngay cạnh tên lớp (bấm để chép); mời / khoá / đổi mã trong menu "Mời học sinh ▾"
+  $("#clsCode").textContent = c.join_code || "——"; $("#clsCode").onclick = () => copyText(c.join_code, "Đã chép mã lớp " + c.join_code);
+  el.innerHTML = `<div class="joinbox"><span class="bar-lbl">Mã lớp</span><b class="jcode">${esc(c.join_code || "——")}</b></div>
+    <p class="muted">Học sinh mở link mời, hoặc vào trang học → <b>Vào lớp</b> → nhập mã.</p>
+    <div class="menu-acts"><button class="btn primary" id="jcCopyLink">Chép link mời</button><button class="btn" id="jcCopyCode">Chép mã</button><button class="btn ghost" id="jcReset">Đổi mã</button></div>
+    <label class="check"><input type="checkbox" id="jcOpen"${c.join_open !== false ? " checked" : ""}> Cho học sinh tự vào lớp</label>`;
+  $("#filesDrive").innerHTML = drive;   // Google Drive dùng cho ảnh / tài liệu → để ở tab Tài liệu
+  const tw = $("#tchWrap"); tw.hidden = ME_USER.role !== "admin"; tw.innerHTML = ME_USER.role === "admin" ? `<div class="drivebox tchbox" id="tchBox"></div>` : "";
   if (ME_USER.role === "admin") renderTeachBox();
   $("#jcCopyLink").onclick = () => copyText(joinLink(c), "Đã chép link mời: " + joinLink(c));
   $("#jcCopyCode").onclick = () => copyText(c.join_code, "Đã chép mã lớp " + c.join_code);
@@ -104,6 +108,7 @@ async function loadMembers(){
   try {
     const m = (await api("/api/class?a=members&class=" + TC.cls.id)).members;
     $("#memberCount").textContent = m.length ? `${m.length} học sinh · ${m.filter(x => x.joined).length} đã đăng nhập` : "";
+    if (!m.length) openForm("fMembers");
     el.innerHTML = m.length ? `<table class="tbl"><thead><tr><th class="stt">STT</th><th>Họ tên</th><th>Email</th><th>Nhóm</th><th>Tài khoản</th><th></th></tr></thead><tbody>`
       + m.map((x, i) => `<tr data-email="${esc(x.email)}"><td class="stt">${i + 1}</td><td><input class="cell-in" data-f="name" value="${esc(x.name)}" aria-label="Họ tên"></td><td>${esc(x.email)}</td>
         <td><input class="cell-in sm" data-f="group" value="${esc(x.group)}" placeholder="—" aria-label="Nhóm"></td>
@@ -113,7 +118,7 @@ async function loadMembers(){
 }
 $("#fMembers").addEventListener("submit", async e => {
   e.preventDefault(); const ta = e.target.elements.text;
-  try { const j = await api("/api/class?a=members", { method: "POST", body: JSON.stringify({ class: TC.cls.id, text: ta.value }) }); ta.value = ""; toast(`Đã thêm ${j.added} học sinh` + (j.skipped.length ? `. Bỏ qua ${j.skipped.length} em đang ở lớp khác: ${j.skipped.slice(0, 3).map(x => x.email + " (" + x.class + ")").join(", ")}${j.skipped.length > 3 ? "…" : ""}` : "")); loadMembers(); }
+  try { const j = await api("/api/class?a=members", { method: "POST", body: JSON.stringify({ class: TC.cls.id, text: ta.value }) }); ta.value = ""; openForm("fMembers", false); toast(`Đã thêm ${j.added} học sinh` + (j.skipped.length ? `. Bỏ qua ${j.skipped.length} em đang ở lớp khác: ${j.skipped.slice(0, 3).map(x => x.email + " (" + x.class + ")").join(", ")}${j.skipped.length > 3 ? "…" : ""}` : "")); loadMembers(); }
   catch (x){ toast(x.message); }
 });
 $("#memberList").addEventListener("change", async e => {
@@ -285,7 +290,7 @@ async function loadAssignments(){
   const el = $("#assignList");
   try {
     const list = (await api("/api/class?a=assignments&class=" + TC.cls.id)).assignments;
-    if (!list.length){ el.innerHTML = '<div class="empty">Chưa giao bài nào.</div>'; return; }
+    if (!list.length){ el.innerHTML = '<div class="empty">Chưa giao bài nào.</div>'; openForm("fAssign"); return; }
     const weeks = [...new Set(list.map(a => a.week_label || "Không ghi tuần"))];
     el.innerHTML = weeks.map(w => `<h3 class="wk">${esc(w)}</h3>` + list.filter(a => (a.week_label || "Không ghi tuần") === w).map(a => `<div class="row" data-id="${a.id}"><div></div>
       <div><b>${esc(a.title || lessonTitle(a.lesson_id))}</b><div class="a-meta">${a.period_label ? esc(a.period_label) + " · " : ""}${esc(lessonTitle(a.lesson_id))} · ${a.grading === "score" ? "điểm số /10" : a.grading === "questions" ? `điểm theo câu (${(a.q_max || []).map(vn).join(" + ")})` : "xếp loại"}${a.open_at ? " · mở " + fmtDate(a.open_at) : ""}${a.due_at ? " · hạn " + fmtDate(a.due_at) : ""} · ${a.submitted} đã nộp · ${a.completed} hoàn thành · ${a.graded} đã chấm${a.graded ? ` (${a.returned} đã trả)` : ""}${a.need_photo ? " · cần nộp ảnh" : ""}</div>${a.instructions ? `<div class="a-meta instr">${esc(a.instructions)}</div>` : ""}</div>
@@ -294,7 +299,8 @@ async function loadAssignments(){
 }
 $("#asLesson").addEventListener("change", () => { const f = $("#fAssign"); if (!f.elements.title.dataset.touched) f.elements.title.value = lessonTitle($("#asLesson").value); });
 $("#fAssign").elements.title.addEventListener("input", e => e.target.dataset.touched = "1");
-// Kiểm tra form giao bài: báo đỏ dưới ô còn thiếu / sai và khoá nút Giao bài cho tới khi hợp lệ
+// Kiểm tra form giao bài: chỉ báo đỏ ô thầy cô đã gõ / chọn (hoặc mọi ô sau khi bấm Giao bài), không báo lỗi lúc vừa mở form
+const ASK = { touched: new Set(), tried: false };
 function checkAssign(){
   const f = $("#fAssign"), v = k => f.elements[k].value.trim(), err = {};
   if (!v("lesson")) err.lesson = "Hãy chọn bài học";
@@ -313,6 +319,8 @@ function checkAssign(){
   }
   else if (due <= new Date()) err.due_at = "Hạn nộp phải sau thời điểm hiện tại";
   else if (op && due <= op) err.due_at = "Hạn nộp phải sau ngày mở";
+  const all = Object.keys(err).length, seen = k => ASK.tried || ASK.touched.has(k);
+  for (const k of Object.keys(err)) if (!seen(k)) delete err[k];
   for (const el of f.querySelectorAll(".f-err")){ const k = el.dataset.err; el.textContent = err[k] || ""; el.parentElement.classList.toggle("invalid", !!err[k]); }
   const n = Object.keys(err).length;
   // ghi rõ ô nào sai; bấm tên ô để tới ngay ô đó (ô có thể nằm khuất phía trên)
@@ -320,15 +328,15 @@ function checkAssign(){
   $("#asSubmit").disabled = n > 0;
   $("#asMissing").innerHTML = n ? "Cần sửa: " + Object.keys(err).map(k => `<button type="button" class="linkbtn danger" data-go="${k}">${NAME[k] || k}</button>`).join(", ") : "";
   for (const b of $("#asMissing").querySelectorAll("[data-go]")) b.onclick = () => { const el = f.elements[b.dataset.go]; el.scrollIntoView({ block: "center" }); el.focus(); };
-  return n === 0;
+  return all === 0;
 }
-for (const ev of ["input", "change"]) $("#fAssign").addEventListener(ev, checkAssign);
+for (const ev of ["input", "change"]) $("#fAssign").addEventListener(ev, e => { if (e.target.name) ASK.touched.add(e.target.name); checkAssign(); });
 $("#fAssign").addEventListener("submit", async e => {
-  e.preventDefault(); if (!checkAssign()) return; const f = e.target, v = k => f.elements[k].value;
+  e.preventDefault(); ASK.tried = true; if (!checkAssign()){ const b = $("#asMissing [data-go]"); if (b) b.click(); return; } const f = e.target, v = k => f.elements[k].value;
   const body = { class: TC.cls.id, lesson: v("lesson"), title: v("title") || lessonTitle(v("lesson")), week: v("week"), period: v("period"),
     instructions: v("instructions"), grading: v("grading"), q_max: v("grading") === "questions" ? parseQ(v("q_max")) : null, need_photo: f.elements.need_photo.checked, open_at: fromLocalInput(v("open_at")), due_at: fromLocalInput(v("due_at")) };
   try { await api("/api/class?a=assignments", { method: "POST", body: JSON.stringify(body) }); toast("Đã giao bài");
-    f.elements.title.value = ""; f.elements.instructions.value = ""; defaultOpenAt(true); delete f.elements.title.dataset.touched; loadAssignments(); if (window.afterAssign) afterAssign(); }
+    f.elements.title.value = ""; f.elements.instructions.value = ""; defaultOpenAt(true); delete f.elements.title.dataset.touched; ASK.touched.clear(); ASK.tried = false; openForm("fAssign", false); loadAssignments(); if (window.afterAssign) afterAssign(); }
   catch (x){ toast(x.message); }
 });
 $("#assignList").addEventListener("click", async e => {
@@ -365,7 +373,7 @@ const fmtSize = n => n >= 1048576 ? (n/1048576).toFixed(n >= 10485760 ? 0 : 1) +
 window.CLASS_SUBTABS.files = loadMaterials;
 async function loadMaterials(){
   const el = $("#mtList"), sel = $("#mtAssign");
-  $("#mtSubmit").disabled = !ME_USER.drive; msg($("#mtMsg"), ME_USER.drive ? "" : "Hãy bấm “Kết nối Google Drive” ở đầu trang lớp trước.", ME_USER.drive ? "" : "err");
+  $("#mtSubmit").disabled = !ME_USER.drive; msg($("#mtMsg"), ME_USER.drive ? "" : "Hãy bấm “Kết nối Google Drive” ở trên trước.", ME_USER.drive ? "" : "err");
   try {
     const [as, ms] = await Promise.all([api("/api/class?a=assignments&class=" + TC.cls.id), api("/api/class?a=materials&class=" + TC.cls.id)]);
     const cur = sel.value;
@@ -411,7 +419,7 @@ $("#fFiles").addEventListener("submit", async e => {
   e.preventDefault(); const f = e.target, files = [...f.elements.files.files]; if (!files.length) return;
   const btn = $("#mtSubmit"); btn.disabled = true;
   const okN = await uploadMaterials(files, { class: TC.cls.id, group: f.elements.group.value }, { note: f.elements.note.value, assignment: f.elements.assignment.value ? +f.elements.assignment.value : null }, $("#mtProgress"));
-  btn.disabled = false; if (okN){ toast(`Đã chia sẻ ${okN} tệp cho lớp`); f.elements.files.value = ""; f.elements.group.value = ""; f.elements.note.value = ""; } loadMaterials();
+  btn.disabled = false; if (okN){ toast(`Đã chia sẻ ${okN} tệp cho lớp`); f.elements.files.value = ""; f.elements.group.value = ""; f.elements.note.value = ""; openForm("fFiles", false); } loadMaterials();
 });
 $("#mtList").addEventListener("click", async e => {
   const b = e.target.closest("button[data-a=del]"); if (!b || !confirm("Xoá tài liệu này? Tệp cũng bị xoá khỏi Google Drive của bạn.")) return;
@@ -459,7 +467,7 @@ async function loadNews(){
 }
 $("#fNews").addEventListener("submit", async e => {
   e.preventDefault(); const ta = e.target.elements.text;
-  try { await api("/api/class?a=announcements", { method: "POST", body: JSON.stringify({ class: TC.cls.id, text: ta.value }) }); ta.value = ""; toast("Đã đăng thông báo cho lớp"); loadNews(); }
+  try { await api("/api/class?a=announcements", { method: "POST", body: JSON.stringify({ class: TC.cls.id, text: ta.value }) }); ta.value = ""; openForm("fNews", false); toast("Đã đăng thông báo cho lớp"); loadNews(); }
   catch (x){ toast(x.message); }
 });
 $("#newsList").addEventListener("click", async e => {
@@ -499,6 +507,7 @@ async function loadLive(){
 }
 function renderLive(){
   const el = $("#lvBoard"), n = LV.now;
+  $("#lvStart").hidden = !!n; $("#lvNext").hidden = $("#lvStop").hidden = !n;   // chưa bắt đầu: chỉ có Bắt đầu; đang chạy: Nhóm kế + Kết thúc
   if (!n){ el.hidden = true; return; }
   const passed = Math.floor((Date.now() - LV.at)/1000), slot = n.minutes*60, rem = n.remaining - passed;
   // hết lượt → tự tính nhóm kế tiếp theo đồng hồ

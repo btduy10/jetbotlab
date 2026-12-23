@@ -616,6 +616,29 @@ test("tab Tiến độ: chọn xem một bài thì bảng chỉ còn cột bài 
   // ô "x/y ô" không được dính style .cells của sổ tay (padding 120px)
   assert.equal(await page.evaluate(() => { const s = document.createElement("span"); s.className = "pcc"; document.querySelector("#progressTable td.pc, #progressTable td").appendChild(s); const p = getComputedStyle(s).paddingBottom; s.remove(); return p; }), "0px");
 });
+test("trang Giáo viên gọn: đầu lớp một dòng + menu, danh sách trước form, không báo lỗi khi vừa mở form, Tiết học chỉ hiện nút đúng lúc", async () => {
+  await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvgon@test.local", name: "gv", role: "teacher" }) }));
+  const cid = await page.evaluate(() => fetch("/api/class?a=classes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Lop Gon" }) }).then(r => r.json()).then(j => j.id));
+  await page.evaluate(id => fetch("/api/class?a=assignments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ class: id, lesson: "l5", title: "Bai A", week: "Tuần 1", period: "Tiết 1", instructions: "", grading: "rating", q_max: null, need_photo: false, open_at: null, due_at: null }) }), cid);
+  await page.goto(S.base + "/admin?tab=classes"); await page.waitForSelector(`#classList .row[data-id="${cid}"]`);
+  assert.ok(await page.isHidden("#fClass"), "đã có lớp thì form Tạo lớp ẩn");
+  await page.click(`#classList .row[data-id="${cid}"] button[data-a=open]`); await page.waitForSelector("#clsInvite");
+  // mã lớp cạnh tên lớp; Mời học sinh ▾ mở / đóng menu
+  assert.ok(await page.isVisible("#clsCode")); assert.ok(await page.isHidden("#clsBox"));
+  await page.click("#clsInvite"); assert.ok(await page.isVisible("#jcCopyLink")); assert.equal(await page.getAttribute("#clsInvite", "aria-expanded"), "true");
+  await page.keyboard.press("Escape"); assert.ok(await page.isHidden("#clsBox"));
+  await page.click("#clsMore"); assert.ok(await page.isVisible("#clsRename")); await page.click("h1#clsName"); assert.ok(await page.isHidden("#clsRename"));
+  // Giao bài: đã có bài → danh sách trước, form ẩn; bấm + Giao bài mới mới mở, chưa gõ gì thì không báo đỏ
+  await page.evaluate(() => [...document.querySelectorAll(".subtabs button")].find(b => /Giao bài/.test(b.textContent)).click()); await page.waitForSelector("#assignList .row");
+  assert.ok(await page.isHidden("#fAssign"));
+  await page.click('[data-open="fAssign"]'); assert.ok(await page.isVisible("#fAssign")); assert.ok(await page.isHidden('[data-open="fAssign"]'));
+  assert.equal((await page.textContent("[data-err=week]")).trim(), ""); assert.equal((await page.textContent("#asMissing")).trim(), "");
+  await page.click("#asSubmit"); assert.match(await page.textContent("[data-err=week]"), /Hãy nhập tuần/);   // bấm Giao bài khi thiếu → mới báo
+  await page.click('[data-cancel="fAssign"]'); assert.ok(await page.isHidden("#fAssign"));
+  // Tiết học: chưa bắt đầu chỉ có nút Bắt đầu
+  await page.evaluate(() => [...document.querySelectorAll(".subtabs button")].find(b => /Tiết học/.test(b.textContent)).click()); await page.waitForTimeout(800);
+  assert.ok(await page.isVisible("#lvStart")); assert.ok(await page.isHidden("#lvNext")); assert.ok(await page.isHidden("#lvStop"));
+});
 test("trang Giáo viên: ô Mở từ mặc định là lúc này", async () => {
   await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvo@test.local", name: "gv", role: "teacher" }) }));
   await page.evaluate(() => fetch("/api/class?a=classes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Lop O" }) }));
@@ -735,9 +758,9 @@ test("phân công dạy: admin chọn giáo viên trong trang lớp; giáo viên
   // giáo viên mở trang Giáo viên: thấy lớp, mở được, không có nút xoá
   await g.goto(S.base + "/admin?tab=classes"); await g.waitForSelector(`#classList .row[data-id="${cid}"]`);
   assert.match(await g.textContent(`#classList .row[data-id="${cid}"]`), /được admin phân công/);
-  await g.click(`#classList .row[data-id="${cid}"] button[data-a=open]`); await g.waitForSelector("#clsBox .joinbox");
+  await g.click(`#classList .row[data-id="${cid}"] button[data-a=open]`); await g.waitForSelector("#clsBox .joinbox", { state: "attached" });
   assert.ok(await g.isHidden("#clsDelete")); assert.equal(await g.$("#tchBox"), null);
-  assert.match(await g.textContent("#clsBox"), /admin phân công bạn dạy/);
+  assert.match(await g.textContent("#filesDrive"), /admin phân công bạn dạy/);   // ghi chú Google Drive nằm ở tab Tài liệu
   // admin gỡ phân công: giáo viên không còn thấy lớp
   page.once("dialog", d => d.accept()); await page.click("#tchBox .chip .x"); await page.waitForFunction(() => /chưa phân công/.test(document.querySelector("#tchBox").textContent));
   await g.goto(S.base + "/admin?tab=classes"); await g.waitForSelector("#classList .row, #classList .empty");

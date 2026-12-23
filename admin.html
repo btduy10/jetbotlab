@@ -49,19 +49,23 @@
   </section>
 
   <section id="vClasses" hidden>
-    <div class="a-bar"><h1>Lớp học</h1></div>
-    <form id="fClass" class="addrow-f">
+    <div class="a-bar"><h1>Lớp học</h1><button class="btn primary" type="button" data-open="fClass">+ Tạo lớp</button></div>
+    <form id="fClass" class="addrow-f card" hidden>
       <input name="name" maxlength="120" placeholder="Tên lớp, VD: 10A1 · Robotics HK1" required aria-label="Tên lớp">
       <input name="note" maxlength="500" placeholder="Ghi chú (tuỳ chọn)" aria-label="Ghi chú">
-      <button class="btn primary" type="submit">+ Tạo lớp</button>
+      <button class="btn ghost" type="button" data-cancel="fClass">Huỷ</button><button class="btn primary" type="submit">Tạo lớp</button>
     </form>
     <div id="classList" class="list"></div>
   </section>
 
   <section id="vClass" hidden>
-    <div class="a-bar"><div class="titlebox"><button class="btn ghost" id="clsBack">← Các lớp</button><h1 id="clsName"></h1></div>
-      <div class="acts-top"><button class="btn ghost" id="clsRename">Đổi tên</button><button class="btn ghost" id="clsArchive">Lưu trữ lớp</button><button class="btn ghost dangerbtn" id="clsDelete">Xoá lớp</button></div></div>
-    <div class="gcbox clsbox" id="clsBox"></div>
+    <div class="a-bar clshead"><div class="titlebox"><button class="btn ghost" id="clsBack">← Các lớp</button><h1 id="clsName"></h1><button type="button" class="jchip" id="clsCode" title="Bấm để chép mã lớp"></button></div>
+      <div class="acts-top">
+        <div class="menu"><button class="btn" type="button" id="clsInvite" data-menu aria-haspopup="true" aria-expanded="false">Mời học sinh ▾</button><div class="menu-pop clsbox" id="clsBox" hidden></div></div>
+        <div class="menu"><button class="btn ghost more" type="button" id="clsMore" data-menu aria-haspopup="true" aria-expanded="false" aria-label="Thao tác khác với lớp">⋯</button>
+          <div class="menu-pop menu-list" hidden><button type="button" id="clsRename">Đổi tên lớp</button><button type="button" id="clsArchive">Lưu trữ lớp</button><button type="button" class="danger" id="clsDelete">Xoá lớp</button></div></div>
+      </div></div>
+    <div class="gcbox tchwrap" id="tchWrap" hidden></div>
     <nav class="subtabs" id="clsTabs">
       <button data-sub="members" aria-pressed="true">Học sinh</button>
       <button data-sub="assign" aria-pressed="false">Giao bài</button>
@@ -71,15 +75,17 @@
       <button data-sub="live" aria-pressed="false">Tiết học</button>
     </nav>
     <div class="subpane" data-sub="members">
-      <form id="fMembers" class="card">
+      <div class="sec-h"><span class="muted" id="memberCount"></span><button class="btn primary" type="button" data-open="fMembers">+ Thêm học sinh</button></div>
+      <form id="fMembers" class="card" hidden>
         <label>Thêm học sinh: mỗi dòng một em, có thể dán từ Excel (VD: <code>Nguyễn Văn A &lt;a@gmail.com&gt;</code> hoặc <code>a@gmail.com, Nguyễn Văn A</code>)
           <textarea name="text" rows="4" placeholder="a@gmail.com, Nguyễn Văn A&#10;b@gmail.com, Trần Thị B" required></textarea></label>
-        <div class="actions"><button class="btn primary" type="submit">+ Thêm vào lớp</button><span class="muted" id="memberCount"></span></div>
+        <div class="actions"><button class="btn ghost" type="button" data-cancel="fMembers">Huỷ</button><button class="btn primary" type="submit">Thêm vào lớp</button></div>
       </form>
       <div id="memberList"></div>
     </div>
     <div class="subpane" data-sub="assign" hidden>
-      <form id="fAssign" class="card grid2" novalidate>
+      <div class="sec-h"><h2>Bài đã giao</h2><button class="btn primary" type="button" data-open="fAssign">+ Giao bài mới</button></div>
+      <form id="fAssign" class="card grid2" novalidate hidden>
         <label class="wide" data-f="lesson"><span>Bài học / thử thách <b class="req">*</b></span><select name="lesson" id="asLesson" required></select><small class="f-err" data-err="lesson"></small></label>
         <label class="wide">Tên hiển thị cho học sinh<input name="title" maxlength="160" placeholder="Mặc định: tên bài"></label>
         <label data-f="week"><span>Tuần <b class="req">*</b></span><input name="week" maxlength="40" placeholder="VD: Tuần 3" required><small class="f-err" data-err="week"></small></label>
@@ -90,31 +96,34 @@
         <label class="wide">Kiểu chấm<select name="grading"><option value="rating">Xếp loại: Tốt / Khá / Đạt / Chưa đạt</option><option value="score">Điểm số /10 (bài kiểm tra)</option><option value="questions">Điểm theo từng câu /10 (bài kiểm tra nhiều câu)</option></select></label>
         <label class="wide" data-f="q_max" id="qMaxRow" hidden><span>Điểm tối đa từng câu <b class="req">*</b></span><input name="q_max" maxlength="200" placeholder="VD: 1,5; 2; 2; 3; 1,5" autocomplete="off"><small class="muted" id="qMaxInfo">Cách nhau bằng dấu chấm phẩy, cộng đủ 10 điểm.</small><small class="f-err" data-err="q_max"></small></label>
         <label class="check wide"><input type="checkbox" name="need_photo"> Yêu cầu nộp kèm ảnh <small class="muted">(tuỳ chọn – không chọn thì học sinh nộp ảnh hay không đều được)</small></label>
-        <div class="wide actions"><button class="btn primary" type="submit" id="asSubmit">Giao bài</button><span class="msg err" id="asMissing"></span></div>
+        <div class="wide actions"><span class="msg err" id="asMissing"></span><button class="btn ghost" type="button" data-cancel="fAssign">Huỷ</button><button class="btn primary" type="submit" id="asSubmit">Giao bài</button></div>
       </form>
       <div id="assignList" class="list"></div>
     </div>
     <div class="subpane" data-sub="progress" hidden>
-      <div class="pgbar"><select id="pgWeek" aria-label="Lọc theo tuần"></select><select id="pgOne" aria-label="Xem một bài"></select><button class="btn ghost" id="pgRefresh">↻ Làm mới</button><button class="btn ghost" id="pgCsv">Tải CSV</button></div>
+      <div class="pgbar"><select id="pgWeek" aria-label="Lọc theo tuần"></select><select id="pgOne" aria-label="Xem một bài"></select><span class="grow"></span><button class="btn ghost" id="pgRefresh">↻ Làm mới</button><button class="btn ghost" id="pgCsv">Tải CSV</button></div>
       <div id="progressTable"></div>
     </div>
     <div class="subpane" data-sub="files" hidden>
-      <form id="fFiles" class="card grid2">
+      <div class="gcbox drivebox" id="filesDrive"></div>
+      <div class="sec-h"><h2>Tài liệu của lớp</h2><button class="btn primary" type="button" data-open="fFiles">+ Tải tệp lên</button></div>
+      <form id="fFiles" class="card grid2" hidden>
         <label class="wide">Tệp chia sẻ cho học sinh (code .py/.ipynb, mô hình AI .pth, ảnh, PDF, .zip… tối đa 500 MB mỗi tệp)
           <input type="file" name="files" multiple required></label>
         <label>Gắn với bài được giao <small class="muted">(tuỳ chọn)</small><select name="assignment" id="mtAssign"><option value="">— Dùng chung cho cả lớp —</option></select></label>
         <label>Nhóm <small class="muted">(tuỳ chọn)</small><input name="group" maxlength="100" list="mtGroups" placeholder="VD: Tuần 3, Camera…"><datalist id="mtGroups"></datalist></label>
         <label>Ghi chú<input name="note" maxlength="500" placeholder="VD: Chép vào thư mục Notebooks trên JetBot"></label>
-        <div class="wide actions"><button class="btn primary" type="submit" id="mtSubmit">Tải lên &amp; chia sẻ</button> <small class="muted">Ai có link đều tải được.</small><span class="msg" id="mtMsg"></span></div>
+        <div class="wide actions"><small class="muted">Ai có link đều tải được.</small><span class="msg" id="mtMsg"></span><button class="btn ghost" type="button" data-cancel="fFiles">Huỷ</button><button class="btn primary" type="submit" id="mtSubmit">Tải lên &amp; chia sẻ</button></div>
         <div class="wide" id="mtProgress"></div>
       </form>
       <div id="mtList"></div>
     </div>
     <div class="subpane" data-sub="news" hidden>
-      <form id="fNews" class="card">
+      <div class="sec-h"><h2>Thông báo</h2><button class="btn primary" type="button" data-open="fNews">+ Viết thông báo</button></div>
+      <form id="fNews" class="card" hidden>
         <label>Thông báo cho cả lớp (học sinh thấy ở đầu mục <b>Bài được giao</b>)
           <textarea name="text" rows="3" maxlength="2000" placeholder="VD: Tuần này cả lớp mang robot thật lên phòng Lab, nhóm 1 bắt đầu lúc 7h30." required></textarea></label>
-        <div class="actions"><button class="btn primary" type="submit">Đăng thông báo</button></div>
+        <div class="actions"><button class="btn ghost" type="button" data-cancel="fNews">Huỷ</button><button class="btn primary" type="submit">Đăng thông báo</button></div>
       </form>
       <div id="newsList" class="list"></div>
     </div>
@@ -125,7 +134,7 @@
           <label>Thứ tự nhóm (cách nhau bằng dấu phẩy)<input id="lvGroups" maxlength="400" placeholder="Nhóm 1, Nhóm 2, Nhóm 3"></label>
           <label>Số phút mỗi nhóm ở robot thật<input id="lvMinutes" type="number" min="1" max="120" value="10"></label>
         </div>
-        <div class="actions"><button class="btn primary" id="lvStart">Bắt đầu luân phiên</button><button class="btn" id="lvNext">Chuyển sang nhóm kế</button><button class="btn ghost dangerbtn" id="lvStop">Kết thúc tiết học</button></div>
+        <div class="actions"><button class="btn ghost dangerbtn" id="lvStop" hidden>Kết thúc tiết học</button><button class="btn" id="lvNext" hidden>Chuyển sang nhóm kế</button><button class="btn primary" id="lvStart">Bắt đầu luân phiên</button></div>
       </div>
       <div class="liveboard" id="lvBoard" hidden></div>
       <div id="liveTable"></div>
