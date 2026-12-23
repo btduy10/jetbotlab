@@ -54,6 +54,28 @@ test("import jetbot không lỗi khi Python tạm dừng giữa lúc nạp thư 
   assert.equal(await page.evaluate(() => PF.cache.has("jetbot")), true);   // nạp một lần, các ô sau lấy từ bộ nhớ đệm như Jupyter
 });
 
+test("hàm chạy lâu (Skulpt tạm dừng giữa chừng) vẫn trả đúng giá trị cho biến: b = g(), cả sau time.sleep + camera.value", async () => {
+  // Skulpt 1.2.0 gốc: hàm vừa chạy tiếp sau khi tạm dừng mà quá 25 ms thì tạm dừng thêm lần nữa, lúc chạy lại làm mất giá trị trả về → NameError
+  const o = await page.evaluate(async () => {
+    await runAll(["def g():\n    for k in range(300000):\n        pass\n    return 2\nb1 = g()\nprint('R', b1)",
+      "import time\nfrom jetbot import Robot, Camera\nrobot = Robot()\ncamera = Camera.instance(width=224, height=224)\ndef look(s):\n    robot.left(0.25)\n    time.sleep(s)\n    robot.stop()\n    v = camera.value\n    return 0.3\nfor i in range(2):\n    if True:\n        p = look(0.3)\nprint('R', p)"]);
+    return outs();
+  });
+  assert.match(o[0], /^R 2/, o[0]); assert.match(o[1], /^R 0\.3/, o[1]);
+});
+test("Bài 13: bị chặn thì nhìn trái, nhìn phải rồi quay về bên trống hơn (không chỉ quay trái)", async () => {
+  const run = await page.evaluate(() => LESSONS.find(l => l.id === "l13").cells.filter(c => c[0] === "code")[1][1]);
+  assert.match(run, /p_left = look\(robot\.left/); assert.match(run, /p_right = look\(robot\.right/);
+  // mô hình giả: lần lượt trả về [đang chặn, nhìn trái, nhìn phải, rồi trống]
+  const turn = seq => page.evaluate(async ([src, seq]) => {
+    SIM.place({ x: 0, y: 0, th: 0 }); const th0 = SIM.th;
+    await runAll([`from jetbot import Robot, Camera\nimport time\nrobot = Robot()\ncamera = Camera.instance(width=224, height=224)\nclass M:\n    def __init__(self, s):\n        self.s = s\n    def predict(self, v):\n        return self.s.pop(0) if self.s else 0.1\nmodel = M(${JSON.stringify(seq)})`, src.replace("range(1500)", "range(1)").replace("speed = 0.25", "speed = 0.25\nrobot.forward = lambda s: robot.stop()")]);
+    return { d: SIM.th - th0, out: outs().join("|") };
+  }, [run, seq]);
+  const r = await turn([0.9, 0.1, 0.9]), l = await turn([0.9, 0.9, 0.1]);
+  assert.ok(r.d > 0.2, "trái trống hơn → quay trái " + JSON.stringify(r));
+  assert.ok(l.d < -0.2, "phải trống hơn → quay phải " + JSON.stringify(l));
+});
 test("danh sách Bài mẫu: thử thách của giáo viên đứng thành nhóm riêng ở đầu", async () => {
   const r = await page.evaluate(() => {
     applyRemote({ maps: [], lessons: [{ id: "tt-a", title: "Thử thách A", kind: "challenge", level: 5, cells: [["md", "# A"]] }, { id: "bai-b", title: "Bài B", kind: "lesson", level: 2, cells: [["md", "# B"]] }] });
