@@ -732,3 +732,65 @@ button.pip-label{border:0;margin:0;cursor:default;line-height:normal}
 .pip-label.min::after{content:" ▸"}
 .pip-label.min:hover{background:rgb(10 16 12 / .9)}
 
+
+/* ===== Giao diện nút "Kính sáng" (liquid glass, mẫu A) =====
+   Nút phụ: kính trắng mờ, viền mảnh, vệt sáng mép trên. Nút chính: kính xanh NVIDIA. Dừng / Xoá: kính ánh đỏ.
+   Lớp phủ trên sa bàn 3D (tiêu chí, camera, blocked, ?) dùng kính thật (làm mờ nền phía sau). */
+:root{
+  --gl-bg:rgb(255 255 255 / .62); --gl-bg-h:rgb(255 255 255 / .9); --gl-line:rgb(16 24 40 / .12); --gl-line-h:rgb(16 24 40 / .2);
+  --gl-hi:inset 0 1px 0 rgb(255 255 255 / .95); --gl-sh:0 1px 2px rgb(16 24 40 / .07);
+  --gl-bar:rgb(255 255 255 / .72); --gl-blur:blur(16px) saturate(170%);
+  --gl-pri:rgb(118 185 0 / .9); --gl-pri-h:rgb(118 185 0 / 1); --gl-pri-line:rgb(150 215 40); --gl-pri-sh:0 3px 10px -3px rgb(80 140 0 / .5);
+  --gl-err-bg:rgb(255 240 238 / .7); --gl-err-line:rgb(196 49 42 / .28);
+  --gl-ok-bg:rgb(239 247 227 / .8); --gl-ok-line:rgb(118 185 0 / .4);
+  --gl-ov:rgb(255 255 255 / .55); --gl-ov-line:rgb(255 255 255 / .7); --gl-ov-ink:#101318;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --gl-bg:rgb(255 255 255 / .06); --gl-bg-h:rgb(255 255 255 / .12); --gl-line:rgb(255 255 255 / .12); --gl-line-h:rgb(255 255 255 / .22);
+  --gl-hi:inset 0 1px 0 rgb(255 255 255 / .08); --gl-sh:0 1px 2px rgb(0 0 0 / .3); --gl-bar:rgb(19 26 22 / .72);
+  --gl-pri:rgb(143 209 26 / .88); --gl-pri-h:rgb(143 209 26 / 1); --gl-pri-line:rgb(170 225 70 / .8); --gl-pri-sh:0 3px 12px -3px rgb(143 209 26 / .45);
+  --gl-err-bg:rgb(255 90 80 / .12); --gl-err-line:rgb(255 120 110 / .32); --gl-ok-bg:rgb(143 209 26 / .14); --gl-ok-line:rgb(143 209 26 / .38);
+  --gl-ov:rgb(15 22 18 / .55); --gl-ov-line:rgb(255 255 255 / .14); --gl-ov-ink:#e2ebe4;
+}}
+:root[data-theme="dark"]{
+  --gl-bg:rgb(255 255 255 / .06); --gl-bg-h:rgb(255 255 255 / .12); --gl-line:rgb(255 255 255 / .12); --gl-line-h:rgb(255 255 255 / .22);
+  --gl-hi:inset 0 1px 0 rgb(255 255 255 / .08); --gl-sh:0 1px 2px rgb(0 0 0 / .3); --gl-bar:rgb(19 26 22 / .72);
+  --gl-pri:rgb(143 209 26 / .88); --gl-pri-h:rgb(143 209 26 / 1); --gl-pri-line:rgb(170 225 70 / .8); --gl-pri-sh:0 3px 12px -3px rgb(143 209 26 / .45);
+  --gl-err-bg:rgb(255 90 80 / .12); --gl-err-line:rgb(255 120 110 / .32); --gl-ok-bg:rgb(143 209 26 / .14); --gl-ok-line:rgb(143 209 26 / .38);
+  --gl-ov:rgb(15 22 18 / .55); --gl-ov-line:rgb(255 255 255 / .14); --gl-ov-ink:#e2ebe4;
+}
+/* thanh công cụ notebook và thanh sa bàn: nền kính */
+.nbbar,.vbar{background:var(--gl-bar);backdrop-filter:var(--gl-blur);-webkit-backdrop-filter:var(--gl-blur)}
+.nbbar{gap:4px}
+/* nút thanh công cụ */
+.tb{height:32px;padding:0 12px;border-radius:10px;background:var(--gl-bg);border:1px solid var(--gl-line);box-shadow:var(--gl-hi),var(--gl-sh)}
+@media (hover:hover) and (pointer:fine){.tb:not(:disabled):hover{background:var(--gl-bg-h);border-color:var(--gl-line-h)}}
+.tb.primary{background:var(--gl-pri);border-color:var(--gl-pri-line);color:var(--on-accent);box-shadow:inset 0 1px 0 rgb(255 255 255 / .5),var(--gl-pri-sh)}
+@media (hover:hover) and (pointer:fine){.tb.primary:hover{background:var(--gl-pri-h)!important;border-color:var(--gl-pri-line)}}
+.tb.stop:not(:disabled){background:var(--gl-err-bg);border-color:var(--gl-err-line)}
+.tb.stop:disabled{background:transparent;border-color:transparent;box-shadow:none}
+.tb.stop.live{background:color-mix(in srgb, var(--err) 16%, transparent);border-color:var(--err);box-shadow:var(--gl-hi)}
+.tb[aria-pressed="true"]{background:var(--gl-ok-bg);border-color:var(--gl-ok-line);color:var(--accent-ink)}
+/* nút nhỏ trên thanh sa bàn */
+.chip{background:var(--gl-bg);border-color:var(--gl-line);box-shadow:var(--gl-hi),var(--gl-sh);border-radius:10px;padding:5px 11px}
+.chip[aria-pressed="true"]{background:var(--gl-ok-bg);border-color:var(--gl-ok-line);color:var(--accent-ink)}
+.btn-reset{background:var(--gl-bg);border-color:var(--gl-line);border-radius:10px;box-shadow:var(--gl-hi),var(--gl-sh)}
+@media (hover:hover) and (pointer:fine){.chip:hover,.btn-reset:hover{background:var(--gl-bg-h);border-color:var(--gl-line-h)}}
+.seg{background:var(--gl-bg);border-color:var(--gl-line);border-radius:12px;padding:3px;box-shadow:var(--gl-hi)}
+.seg button{border-radius:9px}
+.seg button[aria-pressed="true"]{background:var(--gl-bg-h);box-shadow:var(--gl-hi),0 1px 3px rgb(16 24 40 / .12);color:var(--accent-ink)}
+.addrow button{border-radius:10px}
+/* lớp phủ trên sa bàn 3D: kính thật */
+.critbox,.hintbtn,.hint{background:var(--gl-ov);border:1px solid var(--gl-ov-line);color:var(--gl-ov-ink);backdrop-filter:var(--gl-blur);-webkit-backdrop-filter:var(--gl-blur);box-shadow:var(--gl-hi),0 8px 24px -10px rgb(16 24 40 / .35)}
+.critbox{border-radius:12px}
+.aiprob,.pip-label{background:rgb(10 16 12 / .5);backdrop-filter:blur(12px) saturate(150%);-webkit-backdrop-filter:blur(12px) saturate(150%);border:1px solid rgb(255 255 255 / .14);border-radius:8px}
+.teleop{background:var(--gl-pri);border:1px solid var(--gl-pri-line);border-radius:10px;box-shadow:inset 0 1px 0 rgb(255 255 255 / .5)}
+/* máy không làm mờ được hoặc người dùng muốn bớt trong suốt: nền đặc */
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .nbbar,.vbar{background:var(--panel)} .critbox,.hintbtn,.hint{background:var(--panel)}
+}
+@media (prefers-reduced-transparency: reduce){
+  .nbbar,.vbar{background:var(--panel);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .critbox,.hintbtn,.hint{background:var(--panel);backdrop-filter:none;-webkit-backdrop-filter:none}
+  .tb,.chip,.btn-reset,.btn,.seg{background:var(--panel)}
+}
