@@ -1,21 +1,21 @@
 /* Trang quản trị: dùng chung token màu với app.css */
 body.adm{height:auto;min-height:100%;overflow:auto}
 .adm-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:10px max(16px, env(safe-area-inset-left, 0px));background:var(--panel);border-bottom:1px solid var(--line)}
-.adm-brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:15px;color:var(--fg);text-decoration:none}
-.adm-brand small{font-weight:500;color:var(--muted);font-size:12px}
+.adm-brand{display:flex;align-items:center;gap:9px;font-weight:700;font-size:16px;color:var(--fg);text-decoration:none}
+.adm-brand small{font-weight:500;color:var(--muted);font-size:13px}
 .adm-tabs{display:flex;gap:4px}
 .adm-tabs button{border:1px solid transparent;background:transparent;border-radius:var(--r);padding:6px 12px;font-weight:600;color:var(--muted)}
 .adm-tabs button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-ink);border-color:color-mix(in srgb, var(--accent) 40%, transparent)}
 .adm-right{margin-left:auto;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .adm-main{max-width:1100px;margin:0 auto;padding:20px 16px 80px}
-.adm h1{font-size:20px;margin:0}
+.adm h1{font-size:21.5px;margin:0}
 .a-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
-.a-hint{color:var(--muted);font-size:13px;margin:4px 0 14px}
-.muted{color:var(--muted);font-size:13px}
+.a-hint{color:var(--muted);font-size:14px;margin:4px 0 14px}
+.muted{color:var(--muted);font-size:14px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:18px;box-shadow:var(--sh-1)}
 .login{max-width:380px;margin:40px auto}
 .login form{display:grid;gap:12px;margin-top:14px}
-label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+label{display:grid;gap:4px;font-size:14px;font-weight:600;color:var(--muted)}
 input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),select{font:inherit;font-weight:400;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;min-height:38px}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-offset:0}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:0 14px;border-radius:var(--r);border:1px solid var(--line);background:var(--panel);color:var(--fg);font-weight:600;text-decoration:none;cursor:pointer;white-space:nowrap;box-shadow:var(--sh-1);transition:border-color .15s ease, background-color .15s ease, transform .16s var(--ease-out)}
@@ -25,7 +25,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-o
 .btn:not(:disabled):active{transform:scale(.97)}
 .btn.ghost{background:transparent}
 .btn:disabled{opacity:.5;cursor:progress}
-.msg{font-size:13px;color:var(--muted)}
+.msg{font-size:14px;color:var(--muted)}
 .msg.err{color:var(--err)}
 .msg.ok{color:var(--ok)}
 .list{display:grid;gap:8px}
@@ -33,12 +33,12 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-o
 .row.off{opacity:.6}
 .row .thumb{width:72px;height:48px;border-radius:var(--r-s);object-fit:cover;background:var(--panel-2);border:1px solid var(--line)}
 .row .order{display:grid;gap:2px}
-.row .order button,.row .acts button,.row .acts a{border:1px solid var(--line);background:var(--panel-2);border-radius:var(--r-s);min-width:30px;min-height:28px;padding:0 8px;color:var(--fg);font-size:12.5px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.row .order button,.row .acts button,.row .acts a{border:1px solid var(--line);background:var(--panel-2);border-radius:var(--r-s);min-width:30px;min-height:28px;padding:0 8px;color:var(--fg);font-size:13.5px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
 .row .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .row .acts .danger{color:var(--err)}
 .row b{display:block}
-.row .a-meta{color:var(--muted);font-size:12.5px;margin-top:2px}
-.badge{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--panel-2);border:1px solid var(--line);color:var(--muted);margin-left:6px}
+.row .a-meta{color:var(--muted);font-size:13.5px;margin-top:2px}
+.badge{display:inline-block;font-size:12px;font-weight:600;padding:1px 7px;border-radius:99px;background:var(--panel-2);border:1px solid var(--line);color:var(--muted);margin-left:6px}
 .empty{color:var(--muted);text-align:center;padding:28px;border:1px dashed var(--line);border-radius:var(--r-l)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin-top:12px}
 .grid2 .wide{grid-column:1/-1}
@@ -47,7 +47,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-o
 .drop{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
 fieldset.line{display:flex;align-items:center;gap:16px;flex-wrap:wrap;border:1px solid var(--line);border-radius:var(--r);padding:8px 12px}
-fieldset.line legend{font-size:13px;font-weight:600;color:var(--muted);padding:0 4px}
+fieldset.line legend{font-size:14px;font-weight:600;color:var(--muted);padding:0 4px}
 fieldset.line input[type=color]{width:42px;height:30px;border:1px solid var(--line);border-radius:var(--r-s);padding:0;background:none}
 .tools{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
 .tools button,.tools select{border:1px solid var(--line);background:var(--panel-2);border-radius:var(--r);min-height:34px;padding:0 12px;font-weight:600;color:var(--fg)}
@@ -58,16 +58,16 @@ fieldset.line input[type=color]{width:42px;height:30px;border:1px solid var(--li
 #meCanvas{display:block;max-width:100%;height:auto;touch-action:none;cursor:crosshair;margin:0 auto}
 @media (max-width:720px){ .grid2{grid-template-columns:1fr} .row{grid-template-columns:1fr} .row .acts{justify-content:flex-start} .adm-right{margin-left:0} }
 /* đăng nhập Google, giáo viên */
-.who{font-size:12.5px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who{font-size:13.5px;color:var(--muted);max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .who:empty{display:none}
 .login .gbtn{width:100%;margin-top:6px}
 .login details.pw{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
-.login details.pw summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.login details.pw summary{cursor:pointer;font-size:14px;color:var(--muted)}
 .addrow-f{display:flex;gap:8px;margin:0 0 12px;flex-wrap:wrap}
 .addrow-f input{flex:1;min-width:220px}
 .dbcard{margin-top:20px}
 fieldset.crit{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 14px;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
-fieldset.crit legend{font-size:13px;font-weight:600;color:var(--muted);padding:0 4px}
+fieldset.crit legend{font-size:14px;font-weight:600;color:var(--muted);padding:0 4px}
 fieldset.crit small{font-weight:400}
 @media (max-width:720px){ fieldset.crit{grid-template-columns:1fr} }
 /* lớp học */
@@ -79,16 +79,16 @@ fieldset.crit small{font-weight:400}
 .subtabs button[aria-pressed="true"]{color:var(--accent-ink);border-bottom-color:var(--accent)}
 textarea{font:inherit;font-weight:400;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px 10px;resize:vertical;width:100%}
 .subpane .card{margin-bottom:12px}
-.tbl{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden;font-size:13px}
+.tbl{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden;font-size:14px}
 .tbl th,.tbl td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line-2);vertical-align:middle}
-.tbl th{background:var(--panel-2);font-size:12px;color:var(--muted);font-weight:600}
+.tbl th{background:var(--panel-2);font-size:13px;color:var(--muted);font-weight:600}
 .tbl .ok{color:var(--ok);font-weight:600}
 .cell-in{width:100%;min-height:30px!important;padding:4px 8px!important;border-color:transparent!important;background:transparent!important}
 .cell-in:hover,.cell-in:focus{border-color:var(--line)!important;background:var(--panel)!important}
 .cell-in.sm{max-width:110px}
 .linkbtn{border:0;background:none;color:var(--accent-ink);font-weight:600;cursor:pointer;padding:4px}
 .linkbtn.danger{color:var(--err)}
-h3.wk{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent-ink);margin:14px 0 4px}
+h3.wk{font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--accent-ink);margin:14px 0 4px}
 @media (max-width:720px){ .tbl{display:block;overflow-x:auto} }
 /* tiến độ */
 .pgbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
@@ -97,38 +97,38 @@ h3.wk{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--a
 .tbl.prog.one td.pc{min-width:220px}
 .tblwrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-l)}
 .tbl.prog{border:0;border-radius:0;min-width:640px}
-.tbl.prog th small,.tbl.prog td small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.tbl.prog th small,.tbl.prog td small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 .tbl.prog th{white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis}
 .tbl.prog th.ck,.tbl.prog td.ck{width:34px;text-align:center;padding-inline:6px}
 .tbl.prog td.ck input,.tbl.prog th.ck input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
 .tbl.prog tr.picked td{background:var(--accent-soft)}
-.pgpick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:13px}
-.btn.sm{min-height:30px;padding:0 10px;font-size:12.5px;font-weight:500}
+.pgpick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:14px}
+.btn.sm{min-height:30px;padding:0 10px;font-size:13.5px;font-weight:500}
 .btn.sm.pick-sub{border-color:color-mix(in srgb, var(--accent) 55%, var(--line));color:var(--accent-ink);font-weight:600}
-.pgpick .pick-a{min-height:30px;padding:2px 8px;font-size:12.5px;max-width:260px}
+.pgpick .pick-a{min-height:30px;padding:2px 8px;font-size:13.5px;max-width:260px}
 .card.bulk{display:grid;gap:10px;margin:0 0 10px;padding:14px;border-color:color-mix(in srgb, var(--accent) 45%, var(--line))}
 .bulk-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .bulk-h select{min-height:32px;padding:4px 8px}
 .bulk-sc{display:flex;align-items:flex-end;gap:10px 16px;flex-wrap:wrap}
-.bulk-sc label{display:grid;gap:4px;font-size:12.5px}
+.bulk-sc label{display:grid;gap:4px;font-size:13.5px}
 .bulk-sc select{min-height:32px;padding:4px 8px;min-width:72px}
-.bulk-total{margin-left:auto;font-size:16px;color:var(--accent-ink)}
+.bulk-total{margin-left:auto;font-size:17.5px;color:var(--accent-ink)}
 .bulk-f{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
 .bulk-f .grow{flex:1}
-.tbl.prog td.grp{color:var(--muted);font-size:12px;white-space:nowrap}
+.tbl.prog td.grp{color:var(--muted);font-size:13px;white-space:nowrap}
 .tbl.prog td.pc{text-align:center;min-width:86px}
 .tbl.prog td.pc a{display:block;color:inherit;text-decoration:none;border-radius:var(--r-s);padding:3px 2px}
 .tbl.prog td.pc a:hover{background:var(--panel-2);outline:1px solid var(--accent)}
-.tbl.prog td.pc .ic{font-size:15px;font-weight:700;margin-right:4px}
+.tbl.prog td.pc .ic{font-size:16px;font-weight:700;margin-right:4px}
 .tbl.prog td.pc .pcc.part{color:var(--warn);font-weight:600}
-.tbl.prog td.pc b{font-size:13px}
+.tbl.prog td.pc b{font-size:14px}
 .tbl.prog td.none{color:var(--faint)}
 .tbl.prog td.wip .ic{color:var(--warn)}
 .tbl.prog td.sub .ic{color:var(--accent-ink)}
 .tbl.prog td.done .ic{color:var(--ok)}
 .tbl.prog td.late .ic{color:var(--err)}
-.tbl.prog tr.sum td{background:var(--panel-2);font-size:12px;color:var(--muted)}
-.flag{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;margin:1px 2px;white-space:nowrap}
+.tbl.prog tr.sum td{background:var(--panel-2);font-size:13px;color:var(--muted)}
+.flag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;margin:1px 2px;white-space:nowrap}
 .flag.help{background:color-mix(in srgb, var(--err) 14%, transparent);color:var(--err)}
 .flag.up{background:color-mix(in srgb, var(--ok) 16%, transparent);color:var(--ok)}
 .gcbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:6px 0 4px;border:1px solid var(--line);border-radius:var(--r-l);background:var(--panel)}
@@ -136,32 +136,32 @@ h3.wk{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--a
 .gcbox select{min-width:240px}
 /* form bắt buộc */
 .req{color:var(--err);font-weight:700}
-.f-err{color:var(--err);font-weight:500;font-size:12px}
+.f-err{color:var(--err);font-weight:500;font-size:13px}
 .f-err:empty{display:none}
 label.invalid input,label.invalid select{border-color:var(--err);background:color-mix(in srgb, var(--err) 4%, var(--panel))}
 #asSubmit:disabled{cursor:not-allowed}
 /* tiết học, phản hồi */
 .liveboard{margin:12px 0;padding:18px;border-radius:var(--r-l);background:var(--panel);border:2px solid var(--accent);text-align:center}
-.liveboard .bar-lbl{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
-.liveboard .big{font-size:40px;font-weight:800;color:var(--accent-ink);line-height:1.15;margin:4px 0}
-.liveboard .clock{font:700 34px var(--f-code);margin:2px 0 6px}
+.liveboard .bar-lbl{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700}
+.liveboard .big{font-size:43px;font-weight:800;color:var(--accent-ink);line-height:1.15;margin:4px 0}
+.liveboard .clock{font:700 36.5px var(--f-code);margin:2px 0 6px}
 .liveboard .clock.warn{color:var(--err)}
 #liveTable{margin-top:8px}
-.legal-note{margin:16px 0 0;font-size:12.5px;color:var(--muted)}
+.legal-note{margin:16px 0 0;font-size:13.5px;color:var(--muted)}
 .legal-note a{color:var(--muted)}
 /* lớp: mã lớp + Google Drive */
 .clsbox{display:grid;gap:8px}
 .joinbox{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.joinbox .jcode{font:700 22px var(--f-code);letter-spacing:.18em;color:var(--accent-ink);padding:2px 10px;border:1px dashed var(--line);border-radius:var(--r);background:var(--panel-2)}
-.drivebox{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;border-top:1px dashed var(--line);padding-top:8px}
+.joinbox .jcode{font:700 24px var(--f-code);letter-spacing:.18em;color:var(--accent-ink);padding:2px 10px;border:1px dashed var(--line);border-radius:var(--r);background:var(--panel-2)}
+.drivebox{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;border-top:1px dashed var(--line);padding-top:8px}
 .drivebox .ok{color:var(--ok);font-weight:600}
 .badge.code{font-family:var(--f-code);letter-spacing:.08em;color:var(--accent-ink)}
 .a-meta.instr{white-space:pre-wrap;color:var(--fg);opacity:.8}
 .row .acts .primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}
 .tbl.prog td.pc b.draft,.a-hint b.draft{font-style:italic;opacity:.65}
 .newstext{white-space:pre-wrap}
-h2.sec{font-size:15px;margin:24px 0 4px}
-.upl{display:grid;grid-template-columns:minmax(0,1fr) 180px 110px;gap:10px;align-items:center;font-size:13px;padding:4px 0}
+h2.sec{font-size:16px;margin:24px 0 4px}
+.upl{display:grid;grid-template-columns:minmax(0,1fr) 180px 110px;gap:10px;align-items:center;font-size:14px;padding:4px 0}
 .upl progress{width:100%;height:8px;accent-color:var(--accent)}
 .upl.ok .st{color:var(--ok);font-weight:600}
 .upl.bad .st{color:var(--err);grid-column:1/-1;overflow-wrap:anywhere;line-height:1.45}
@@ -173,8 +173,8 @@ h2.sec{font-size:15px;margin:24px 0 4px}
 /* ---------- hoàn thiện ---------- */
 .btn,.adm-tabs button,.subtabs button,.tools button,.row .order button,.row .acts button,.row .acts a{transition:background-color .12s ease,color .12s ease,border-color .12s ease,transform .16s var(--ease-out)}
 .adm-tabs button:active,.tools button:active,.row .order button:active,.row .acts button:active,.row .acts a:active{transform:scale(.97)}
-h3.wk{text-transform:none;letter-spacing:0;font-size:14px;font-weight:700}
-.liveboard .bar-lbl{text-transform:none;letter-spacing:0;font-size:13px}
+h3.wk{text-transform:none;letter-spacing:0;font-size:15px;font-weight:700}
+.liveboard .bar-lbl{text-transform:none;letter-spacing:0;font-size:14px}
 .liveboard .big{font-weight:700}
 @media (hover:hover) and (pointer:fine){
   .adm-tabs button:not([aria-pressed="true"]):hover,.subtabs button:not([aria-pressed="true"]):hover{color:var(--fg);background:var(--panel-2)}
@@ -185,7 +185,7 @@ h3.wk{text-transform:none;letter-spacing:0;font-size:14px;font-weight:700}
   .adm-tabs button,.subtabs button{flex:none;min-height:40px}
   .adm-top{gap:8px 12px}
 }
-@media (pointer:coarse){ input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),select,textarea{font-size:16px} .btn{min-height:42px} }
+@media (pointer:coarse){ input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),select,textarea{font-size:17.5px} .btn{min-height:42px} }
 @media (prefers-reduced-motion:reduce){ .btn:active,.adm-tabs button:active,.tools button:active,.row .acts button:active,.row .acts a:active,.row .order button:active{transform:none!important} }
 .dangerbtn,.linkbtn.danger,.row .acts .danger{transition:background-color var(--t-color) ease,color var(--t-color) ease,transform var(--t-press) var(--ease-out)}
 .linkbtn:active{transform:scale(.97)}
@@ -200,7 +200,7 @@ h3.wk{text-transform:none;letter-spacing:0;font-size:14px;font-weight:700}
 label:has(> code){display:block}
 label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:6px}
 /* xếp loại ở bảng Tiến độ (bài thường); bài kiểm tra vẫn hiện điểm số */
-.tbl.prog td.pc b.rt{font-size:12px;white-space:nowrap}
+.tbl.prog td.pc b.rt{font-size:13px;white-space:nowrap}
 .tbl.prog td.pc b.rt-C{color:var(--err)}
 /* cột số thứ tự */
 .tbl th.stt,.tbl td.stt{width:40px;text-align:right;padding-inline:6px 10px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -209,8 +209,8 @@ label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:
 /* bài mẫu đã được giáo viên chỉnh sửa */
 .badge.edited{color:var(--accent-ink);border-color:color-mix(in srgb, var(--accent) 45%, var(--line))}
 /* phân công giáo viên dạy lớp (admin) */
-.tchbox .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);font-size:13px}
-.tchbox .chip .x{border:0;background:none;cursor:pointer;color:var(--muted);padding:2px 6px;border-radius:999px;font-size:12px}
+.tchbox .chip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);font-size:14px}
+.tchbox .chip .x{border:0;background:none;cursor:pointer;color:var(--muted);padding:2px 6px;border-radius:999px;font-size:13px}
 .tchbox .chip .x:hover{color:var(--err);background:var(--err-bg)}
 .tchbox select{max-width:260px}
 
