@@ -17,6 +17,8 @@ Bài dạy 45 phút theo outline *UGV Challenge_Outline 45 phut_EN-VI_v2*. **Mô
 >
 > Ô ĐÍCH nằm ngay sau vạch xuất phát, nên robot quay đầu chạy ngược về vẫn được chấm tới đích. Khi chấm, nhìn vệt chạy: phải đủ một vòng, qua cả 4 vật cản.
 
+**Điều kiện chạy:** ô 3.5 đếm ảnh trong `dataset_ugv6`. Chưa đủ **20 ảnh free và 20 ảnh blocked** thì robot **không chạy** và ô báo còn thiếu bao nhiêu (áp dụng cả khi dùng mô hình dự phòng). Muốn đổi mức: sửa `MIN_IMAGES` ở cuối ô 3.5.
+
 **Ảnh mẫu blocked / free** (chụp từ camera robot, có sẵn trong bài ở Bước 1):
 
 ![Ảnh mẫu](anh-mau-blocked-free.jpg)
@@ -35,7 +37,7 @@ Bài dạy 45 phút theo outline *UGV Challenge_Outline 45 phut_EN-VI_v2*. **Mô
 |---|---|---|
 | 0–8 | Khởi động, giới thiệu thử thách (CP1–CP3) | Ô đầu: hai mô hình, nhiệm vụ, ba bước, vai trò |
 | — | (1 lần, vài giây) | **Bước 0:** ghi sẵn `path_following_model_optimized.pth` |
-| 8–17 | **Bước 1 · Thu thập dữ liệu** (CP4) | 1.1 thư mục `dataset_ugv6`, nút **add blocked / add free**; 1.2 hiện camera, **bảng ví dụ ảnh đúng** cho từng nhãn. ≥ 50 ảnh mỗi nhãn, bằng nhau |
+| 8–17 | **Bước 1 · Thu thập dữ liệu** (CP4) | 1.1 thư mục `dataset_ugv6`, nút **add blocked / add free**; 1.2 hiện camera, **bảng ví dụ ảnh đúng** cho từng nhãn. **≥ 20 ảnh free và ≥ 20 ảnh blocked**, bằng nhau |
 | 17–25 | **Bước 2 · Đào tạo** (CP5 trong lúc chờ) | 2.1–2.5 → `collision_model_optimized.pth`; **2.6 mô hình dự phòng** |
 | 25–33 | **Bước 3 · Chạy** (CP6) | 3.1–3.7: nạp hai mô hình, thanh trượt, bảng *hiện tượng → cách sửa*, chạy vòng qua vật cản, tự dừng ở ĐÍCH, bảng ghi lượt chạy |
 | 33–41 | **Lượt chạy thử thách** | Luật chạy + rubric 20 điểm |
@@ -53,6 +55,7 @@ Bài dạy 45 phút theo outline *UGV Challenge_Outline 45 phut_EN-VI_v2*. **Mô
 
 | Hiện tượng | Cách xử lý |
 |---|---|
+| 3.5 báo **CHƯA ĐỦ ẢNH, robot không chạy** | Quay lại 1.2 chụp cho đủ 20 free + 20 blocked, đào tạo lại (Bước 2), chạy lại 3.5 và 3.6. |
 | 2.1 báo 0 ảnh | Chưa chạy 1.1, 1.2 hoặc chưa bấm **add blocked / add free**. |
 | 3.1 báo không có `path_following_model_optimized.pth` | Chưa chạy **Bước 0**. |
 | Robot **vòng ra ngay ở vạch xuất phát** | Mô hình báo *blocked* nhầm: nhìn thanh **blocked**; thu thêm ảnh **free** ở chỗ đó (và vật cản ở xa), đào tạo lại; hoặc tăng nhẹ **blocked threshold**. |

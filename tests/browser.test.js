@@ -622,6 +622,7 @@ test("trang Giáo viên gọn: đầu lớp một dòng + menu, danh sách trư�
   await page.evaluate(id => fetch("/api/class?a=assignments", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ class: id, lesson: "l5", title: "Bai A", week: "Tuần 1", period: "Tiết 1", instructions: "", grading: "rating", q_max: null, need_photo: false, open_at: null, due_at: null }) }), cid);
   await page.goto(S.base + "/admin?tab=classes"); await page.waitForSelector(`#classList .row[data-id="${cid}"]`);
   assert.ok(await page.isHidden("#fClass"), "đã có lớp thì form Tạo lớp ẩn");
+  await page.click(`#classList .row[data-id="${cid}"] button[data-a=open]`); await page.waitForSelector("#clsInvite"); await page.click(".adm-brand"); await page.waitForSelector(`#classList .row[data-id="${cid}"]`); assert.equal(new URL(page.url()).pathname, "/admin", "bấm logo về trang chủ Giáo viên");
   await page.click(`#classList .row[data-id="${cid}"] button[data-a=open]`); await page.waitForSelector("#clsInvite");
   // mã lớp cạnh tên lớp; Mời học sinh ▾ mở / đóng menu
   assert.ok(await page.isVisible("#clsCode")); assert.ok(await page.isHidden("#clsBox"));
