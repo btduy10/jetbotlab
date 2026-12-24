@@ -195,3 +195,13 @@ test("phân công dạy: giáo viên được gán xem được ảnh bài làm 
   await admin.post(C + "class_teachers", { class: cid, email: "gv2@test.local" }); assert.equal(await see(), 200);
   await admin.del(C + "class_teachers&class=" + cid + "&email=gv2@test.local"); assert.equal(await see(), 404);
 });
+
+test("thứ tự: lớp 10T1, 10T2, 10T10, 10X, 10K rồi chữ khác; học sinh theo bảng chữ cái tiếng Việt, không theo nhóm", async () => {
+  const g = client(S.base); await g.login("gvxep@test.local", "teacher"); let id;
+  for (const name of ["Đội tuyển", "10K", "11T1", "10F", "10X2", "10T10", "10T2", "10X1", "10T1"]) id = (await g.post(C + "classes", { name })).body.id;
+  assert.deepEqual((await g.get(C + "classes")).body.classes.map(c => c.name), ["10T1", "10T2", "10T10", "10X1", "10X2", "10K", "10F", "11T1", "Đội tuyển"]);
+  await g.post(C + "members", { class: id, text: "x1@test.local, Vy Huỳnh, Nhóm 1\nx2@test.local, Đăng Lê, Nhóm 2\nx3@test.local, Dũng Trần, Nhóm 3\nx4@test.local, Ánh Phạm, Nhóm 4\nx5@test.local, Bảo Nguyễn, Nhóm 1" });
+  const want = ["x4", "x5", "x3", "x2", "x1"].map(x => x + "@test.local");
+  assert.deepEqual((await g.get(C + "members&class=" + id)).body.members.map(m => m.email), want);
+  assert.deepEqual((await g.get(C + "progress&class=" + id)).body.members.map(m => m.email), want);
+});

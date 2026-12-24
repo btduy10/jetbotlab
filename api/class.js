@@ -86,6 +86,14 @@ async function setNewCode(classId){
   }
   throw new HttpError(500, "Không tạo được mã lớp, hãy thử lại");
 }
+// Học sinh theo bảng chữ cái tiếng Việt (CSDL xếp Đ, Ấ… xuống cuối nên xếp lại ở đây); chưa có tên thì dùng email
+const byName = (a, b) => (a.name || a.email).localeCompare(b.name || b.email, "vi", { numeric: true }) || a.email.localeCompare(b.email);
+// Lớp: khối → 10T1, 10T2… → 10X → 10K → chữ khác theo bảng chữ cái; tên không theo mẫu "10T1" xếp sau cùng
+const CLASS_LETTERS = ["T", "X", "K"];
+function byClass(a, b){
+  const key = c => { const m = /^\s*(\d+)\s*(\p{L}*)/u.exec(c.name), i = m ? CLASS_LETTERS.indexOf(m[2].toUpperCase()) : -1; return [m ? +m[1] : 1e9, i < 0 ? 99 : i]; };
+  const x = key(a), y = key(b); return x[0] - y[0] || x[1] - y[1] || a.name.localeCompare(b.name, "vi", { numeric: true });
+}
 ACTIONS.classes = {
   GET: async (req, res) => {
     const u = await needTeacher(req);
@@ -97,6 +105,7 @@ ACTIONS.classes = {
       WHERE ($1::bigint IS NULL OR c.teacher_id = $1 OR EXISTS (SELECT 1 FROM class_teachers t WHERE t.class_id = c.id AND t.email = $2))
       ORDER BY c.archived, c.created_at DESC`, [u.role === "admin" ? null : u.id, String(u.email || "").toLowerCase()]);
     for (const r of rows) if (!r.join_code) r.join_code = await setNewCode(N(r.id));   // lớp tạo trước khi có mã lớp
+    rows.sort((a, b) => a.archived - b.archived || byClass(a, b));
     send(res, 200, { classes: rows.map(r => ({ ...r, id: N(r.id), members: N(r.members), assignments: N(r.assignments), mine: r.teacher_email === u.email })) });
   },
   POST: async (req, res) => {
@@ -178,8 +187,8 @@ ACTIONS.members = {
   GET: async (req, res) => {
     const u = await needTeacher(req), id = intId(query(req).get("class")); await ownClass(u, id);
     const rows = await q(`SELECT m.email, m.name, m.group_name, m.user_id, u.name AS account_name, u.last_login
-      FROM class_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.class_id = $1 ORDER BY m.group_name, m.name, m.email`, [id]);
-    send(res, 200, { members: rows.map(r => ({ email: r.email, name: r.name || r.account_name || "", group: r.group_name, joined: r.user_id !== null, last_login: r.last_login })) });
+      FROM class_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.class_id = $1 ORDER BY m.email`, [id]);
+    send(res, 200, { members: rows.map(r => ({ email: r.email, name: r.name || r.account_name || "", group: r.group_name, joined: r.user_id !== null, last_login: r.last_login })).sort(byName) });
   },
   POST: async (req, res) => {
     const u = await needTeacher(req), b = await readJsonBody(req, 200000), id = intId(b.class); await ownClass(u, id);
@@ -395,8 +404,8 @@ ACTIONS.progress = { GET: async (req, res) => {
   out.assignments = (await q(`SELECT id, lesson_id, title, week_label, period_label, open_at, due_at, need_photo, grading, q_max FROM assignments
     WHERE class_id = $1 ORDER BY week_label, period_label, created_at`, [id])).map(r => ({ ...r, id: N(r.id) }));
   out.members = (await q(`SELECT m.email, m.name, m.group_name, m.user_id, u.name AS account_name FROM class_members m
-    LEFT JOIN users u ON u.id = m.user_id WHERE m.class_id = $1 ORDER BY m.group_name, m.name, m.email`, [id]))
-    .map(r => ({ email: r.email, name: r.name || r.account_name || "", group: r.group_name, joined: r.user_id !== null }));
+    LEFT JOIN users u ON u.id = m.user_id WHERE m.class_id = $1 ORDER BY m.email`, [id]))
+    .map(r => ({ email: r.email, name: r.name || r.account_name || "", group: r.group_name, joined: r.user_id !== null })).sort(byName);
   send(res, 200, out);
 } };
 
@@ -585,7 +594,7 @@ ACTIONS.drive_overview = { GET: async (req, res) => {
   const c = await q(`SELECT c.id, c.name, c.teacher_id, c.drive_link, c.archived, (SELECT count(*) FROM class_members m WHERE m.class_id = c.id) AS members
     FROM classes c ORDER BY c.archived, c.name`);
   send(res, 200, { teachers: t.map(x => ({ id: N(x.id), email: x.email, name: x.name, connected: !!x.connected, root_link: x.root_link, shared: String(x.shared_with || "").split(",").filter(Boolean), classes: N(x.classes) })),
-    classes: c.map(x => ({ id: N(x.id), name: x.name, teacher_id: N(x.teacher_id), drive_link: x.drive_link, archived: x.archived, members: N(x.members) })) });
+    classes: c.sort((a, b) => a.archived - b.archived || byClass(a, b)).map(x => ({ id: N(x.id), name: x.name, teacher_id: N(x.teacher_id), drive_link: x.drive_link, archived: x.archived, members: N(x.members) })) });
 } };
 ACTIONS.config = { GET: async (req, res) => {
   await requireRole(req, ["admin"]);
