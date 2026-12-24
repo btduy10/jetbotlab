@@ -785,7 +785,7 @@ test("phân công dạy: admin chọn lớp ở tab Giáo viên; giáo viên th�
   assert.match(await g.textContent(`#classList .row[data-id="${cid}"]`), /được admin phân công/);
   await g.click(`#classList .row[data-id="${cid}"] button[data-a=open]`); await g.waitForSelector("#clsBox .joinbox", { state: "attached" });
   assert.ok(await g.isHidden("#clsDelete")); assert.ok(await g.isHidden('#tabs [data-tab="teachers"]'));   // menu Giáo viên chỉ admin thấy
-  const nav = await g.locator("#clsTabs").boundingBox(), pane = await g.locator(".clsmain").boundingBox(); assert.ok(nav.x + nav.width <= pane.x && nav.height > 200, "menu lớp nằm dọc bên trái");
+  const nav = await g.locator("#clsTabs").boundingBox(), pane = await g.locator(".clsmain").boundingBox(); assert.ok(nav.x + nav.width <= pane.x && nav.height > 200, "menu lớp nằm dọc bên trái"); assert.ok(await g.evaluate(() => { const y = s => document.querySelector(s).getBoundingClientRect(); return y("#tabs [data-tab=classes]").bottom <= y("#clsTabs").top && y("#clsTabs").bottom <= y("#tabs [data-tab=lessons]").top; }), "mục của lớp nằm ngay dưới Lớp học, cùng một cột"); await g.click("#tabs [data-tab=lessons]"); assert.ok(await g.isHidden("#clsTabs")); await g.click("#tabs [data-tab=classes]"); await g.click(`#classList .row[data-id="${cid}"] button[data-a=open]`); await g.waitForSelector("#clsTabs");
   assert.match(await g.textContent("#filesDrive"), /admin phân công bạn dạy/);   // ghi chú Google Drive nằm ở tab Tài liệu
   // admin gỡ phân công: giáo viên không còn thấy lớp
   page.once("dialog", d => d.accept()); await page.click(T + " .chip .x"); await page.waitForFunction(t => /chưa phân công/.test(document.querySelector(t).textContent), T);

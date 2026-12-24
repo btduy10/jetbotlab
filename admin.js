@@ -21,17 +21,17 @@ const uniqueId = (base, list, self) => { let id = base, n = 2; while (list.some(
 /* ---------- khung trang ---------- */
 const VIEWS = ["vLogin", "vLessons", "vMaps", "vLessonEdit", "vMapEdit", "vTeachers"];
 let ME_USER = null;
-function show(v){ VIEWS.forEach(id => $("#" + id).hidden = id !== v); window.scrollTo(0, 0); }
+function show(v){ VIEWS.forEach(id => $("#" + id).hidden = id !== v); $("#clsTabs").hidden = v !== "vClass"; window.scrollTo(0, 0); }
 function showLogin(text){ $("#tabs").hidden = true; $("#bLogout").hidden = !ME_USER; $("#who").textContent = ME_USER ? ME_USER.email || ME_USER.name : ""; show("vLogin"); if (text) msg($("#loginMsg"), text, "err"); }
 function showTab(tab){
   TAB = tab; $("#tabs").hidden = false; $("#bLogout").hidden = false;
-  $$("#tabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === tab));
+  $$("#tabs button[data-tab]").forEach(b => b.setAttribute("aria-pressed", b.dataset.tab === tab));
   if (tab === "lessons"){ renderLessons(); show("vLessons"); }
   else if (tab === "maps"){ renderMaps(); show("vMaps"); }
   else if (tab === "teachers"){ show("vTeachers"); loadTeachers(); }
   else if (window.TEACHER_TABS && TEACHER_TABS[tab]) TEACHER_TABS[tab]();
 }
-$("#tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
+$("#tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if (b) showTab(b.dataset.tab); });
 $$("[data-close]").forEach(b => b.onclick = () => showTab(TAB));
 
 async function loadData(){

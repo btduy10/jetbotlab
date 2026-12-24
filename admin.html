@@ -17,15 +17,25 @@
     <svg width="24" height="24" viewBox="0 0 26 26" aria-hidden="true"><rect x="3" y="8" width="20" height="10" rx="2" fill="var(--fg)"/><circle cx="7" cy="20" r="3.4" fill="var(--accent)"/><circle cx="19" cy="20" r="3.4" fill="var(--accent)"/><rect x="9" y="3" width="8" height="5" rx="2.5" fill="var(--fg)"/></svg>
     JetBot Lab <small>Trang Giáo viên</small>
   </a>
-  <nav class="adm-tabs" id="tabs" hidden>
-    <button data-tab="classes" aria-pressed="false">Lớp học</button>
-    <button data-tab="lessons" aria-pressed="true">Bài học</button>
-    <button data-tab="maps" aria-pressed="false">Sa bàn</button>
-    <button data-tab="shared" aria-pressed="false" hidden>Tài liệu chung</button>
-    <button data-tab="teachers" aria-pressed="false" hidden>Giáo viên</button>
+  <nav class="adm-tabs" id="tabs" aria-label="Menu chính" hidden>
+    <button data-tab="classes" aria-pressed="false"><svg class="nico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1M16 5.5a3.5 3.5 0 0 1 0 6.5M18 14.5a5 5 0 0 1 3 4.5v1"/><circle cx="9" cy="8" r="3.5"/></svg>Lớp học</button>
+    <!-- mục của lớp đang mở: nằm ngay dưới "Lớp học", chỉ hiện khi đã vào một lớp -->
+    <div class="subtabs" id="clsTabs" role="group" aria-labelledby="clsNav" hidden>
+      <span class="subtabs-h" id="clsNav"></span>
+      <button data-sub="members" aria-pressed="true">Học sinh</button>
+      <button data-sub="assign" aria-pressed="false">Giao bài</button>
+      <button data-sub="progress" aria-pressed="false">Tiến độ &amp; chấm bài</button>
+      <button data-sub="files" aria-pressed="false">Tài liệu</button>
+      <button data-sub="news" aria-pressed="false">Bảng tin</button>
+      <button data-sub="live" aria-pressed="false">Tiết học</button>
+    </div>
+    <button data-tab="lessons" aria-pressed="true"><svg class="nico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5c-2-1.5-5-2-8.500-2v13c3.500 0 6.500.5 8.500 2 2-1.500 5-2 8.500-2v-13c-3.500 0-6.500.5-8.500 2zM12 6.500v13"/></svg>Bài học</button>
+    <button data-tab="maps" aria-pressed="false"><svg class="nico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3.5 6.5v13L9 17l6 2.5 5.500-2.500V4L15 6.500zM9 4v13M15 6.500v13"/></svg>Sa bàn</button>
+    <button data-tab="shared" aria-pressed="false" hidden><svg class="nico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 18.5v-13h6l2 2.5h9v10.500z"/></svg>Tài liệu chung</button>
+    <button data-tab="teachers" aria-pressed="false" hidden><svg class="nico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 4.5 6v6c0 4.5 3 7.300 7.500 8.500 4.500-1.200 7.500-4 7.500-8.500V6zM9 12l2 2 4-4.500"/></svg>Giáo viên</button>
   </nav>
   <div class="adm-right">
-    <a class="btn ghost" href="/" target="_blank" rel="noopener">Mở trang học ↗</a>
+    <a class="btn ghost" href="/" target="_blank" rel="noopener">Trang học ↗</a>
     <span class="who" id="who"></span>
     <button class="btn ghost" id="bLogout" hidden>Đăng xuất</button>
   </div>
@@ -65,15 +75,6 @@
         <div class="menu"><button class="btn ghost more" type="button" id="clsMore" data-menu aria-haspopup="true" aria-expanded="false" aria-label="Thao tác khác với lớp">⋯</button>
           <div class="menu-pop menu-list" hidden><button type="button" id="clsRename">Đổi tên lớp</button><button type="button" id="clsArchive">Lưu trữ lớp</button><button type="button" class="danger" id="clsDelete">Xoá lớp</button></div></div>
       </div></div>
-    <div class="clsgrid">
-    <nav class="subtabs" id="clsTabs" aria-label="Mục của lớp">
-      <button data-sub="members" aria-pressed="true">Học sinh</button>
-      <button data-sub="assign" aria-pressed="false">Giao bài</button>
-      <button data-sub="progress" aria-pressed="false">Tiến độ &amp; chấm bài</button>
-      <button data-sub="files" aria-pressed="false">Tài liệu</button>
-      <button data-sub="news" aria-pressed="false">Bảng tin</button>
-      <button data-sub="live" aria-pressed="false">Tiết học</button>
-    </nav>
     <div class="clsmain">
     <div class="subpane" data-sub="members">
       <div class="sec-h"><span class="muted" id="memberCount"></span><button class="btn primary" type="button" data-open="fMembers">+ Thêm học sinh</button></div>
@@ -139,7 +140,6 @@
       </div>
       <div class="liveboard" id="lvBoard" hidden></div>
       <div id="liveTable"></div>
-    </div>
     </div>
     </div>
   </section>

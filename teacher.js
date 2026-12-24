@@ -37,7 +37,7 @@ $("#classList").addEventListener("click", e => { const b = e.target.closest("but
 async function openClass(id){
   if (!TC.classes.length) TC.classes = (await api("/api/class?a=classes")).classes;
   TC.cls = TC.classes.find(c => c.id === id); if (!TC.cls) return toast("Không có lớp này");
-  $("#clsName").textContent = TC.cls.name; $("#clsArchive").textContent = TC.cls.archived ? "Bỏ lưu trữ" : "Lưu trữ lớp";
+  $("#clsName").textContent = $("#clsNav").textContent = TC.cls.name; $("#clsArchive").textContent = TC.cls.archived ? "Bỏ lưu trữ" : "Lưu trữ lớp";
   $("#clsDelete").hidden = ME_USER.role !== "admin" && !TC.cls.mine;   // giáo viên được phân công không xoá lớp
   show("vClass"); renderClsBox(); subTab(TC.sub);
 }
@@ -68,7 +68,7 @@ function renderClsBox(){
     try { const j = await api("/api/class?a=class_code", { method: "POST", body: JSON.stringify({ class: c.id, reset: true }) }); c.join_code = j.join_code; renderClsBox(); toast("Mã lớp mới: " + j.join_code); } catch (x){ toast(x.message); } };
 }
 function subTab(s){
-  TC.sub = s; $$("#clsTabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sub === s));
+  TC.sub = s; $$("#clsTabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.sub === s)); window.scrollTo(0, 0);
   $$("#vClass .subpane").forEach(p => p.hidden = p.dataset.sub !== s);
   if (s === "members") loadMembers(); else if (s === "assign") loadAssignments(); else if (window.CLASS_SUBTABS && CLASS_SUBTABS[s]) CLASS_SUBTABS[s](TC.cls);
 }
@@ -79,7 +79,7 @@ $("#clsArchive").onclick = async () => {
 };
 $("#clsRename").onclick = async () => {
   const c = TC.cls, name = prompt("Tên lớp mới", c.name); if (!name || name === c.name) return;
-  try { await api("/api/class?a=class_edit", { method: "POST", body: JSON.stringify({ id: c.id, name, note: c.note, archived: c.archived }) }); c.name = name; $("#clsName").textContent = name; toast("Đã đổi tên"); } catch (x){ toast(x.message); }
+  try { await api("/api/class?a=class_edit", { method: "POST", body: JSON.stringify({ id: c.id, name, note: c.note, archived: c.archived }) }); c.name = name; $("#clsName").textContent = $("#clsNav").textContent = name; toast("Đã đổi tên"); } catch (x){ toast(x.message); }
 };
 $("#clsDelete").onclick = async () => {
   const c = TC.cls; if (!confirm(`Xoá lớp "${c.name}"? Toàn bộ danh sách học sinh, bài được giao, bài làm và điểm của lớp sẽ bị xoá vĩnh viễn.`)) return;

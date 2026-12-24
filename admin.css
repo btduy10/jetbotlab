@@ -309,11 +309,38 @@ label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:
 .tchbox .chip.own{padding-right:10px;background:var(--accent-soft)}
 .tchbox .chip small{color:var(--muted)}
 .row.tch{align-items:start}
-/* ---------- một lớp: menu dọc bên trái, đỡ tốn chiều cao trên màn hình 16:9 ---------- */
+/* ---------- một menu duy nhất: máy tính → cột trái (mục của lớp nằm dưới "Lớp học"); màn hình hẹp → hàng ngang trên đầu ---------- */
+.adm-tabs button[data-tab]{display:inline-flex;align-items:center;gap:10px;white-space:nowrap}
+.nico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:900px){
+  .adm-top{position:static}
+  .nico,.subtabs-h{display:none}
+  #memberList .cell-in{min-width:150px}
+  .adm-tabs{display:grid;grid-template-columns:repeat(5,auto);justify-content:start;gap:4px;max-width:100%;overflow-x:auto;scrollbar-width:none}
+  .adm-tabs button[data-tab]{grid-row:1}
+  .adm-tabs .subtabs{grid-row:2;grid-column:1/-1;width:0;min-width:100%;margin:0;border-bottom:0;border-top:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+  .adm-tabs .subtabs button{flex:none;min-height:40px;margin:0}
+}
 @media (min-width:901px){
-  .adm-main:has(#vClass:not([hidden])){max-width:1360px}
-  .clsgrid{display:grid;grid-template-columns:190px minmax(0,1fr);gap:20px;align-items:start;margin-top:10px}
-  .clsgrid .subtabs{position:sticky;top:76px;flex-direction:column;gap:2px;margin:0;padding:6px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
-  .clsgrid .subtabs button{text-align:left;padding:10px 12px;margin:0;border:0;border-radius:9px;min-height:42px}
-  .clsgrid .subtabs button[aria-pressed="true"]{background:var(--accent-soft)}
+  body.adm:has(#tabs:not([hidden])){display:grid;grid-template-columns:228px minmax(0,1fr);align-items:start}
+  body.adm:has(#tabs:not([hidden])) .adm-top{height:100vh;height:100dvh;flex-flow:column nowrap;align-items:stretch;gap:12px;padding:14px 12px 12px;border-bottom:0;border-right:1px solid var(--line)}
+  .adm-top:has(#tabs:not([hidden])) .adm-brand{flex-wrap:wrap;gap:0 9px;padding:0 6px}
+  .adm-top:has(#tabs:not([hidden])) .adm-brand small{flex-basis:100%;padding-left:33px}
+  .adm-tabs{flex:1;min-height:0;flex-direction:column;gap:2px;overflow-y:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+  .adm-tabs button[data-tab]{flex:none;min-height:40px;padding:6px 10px;text-align:left}
+  .adm-tabs button[data-tab][aria-pressed="true"]{background:var(--accent-soft);color:var(--accent-ink);box-shadow:none}
+  .adm-tabs button[data-tab][aria-pressed="true"]:has(~ .subtabs:not([hidden])){background:none}
+  .adm-tabs .subtabs{flex:none;flex-direction:column;gap:1px;margin:0 0 8px 19px;padding-left:10px;border:0;border-left:2px solid var(--line)}
+  .subtabs-h{padding:2px 10px 4px;font-size:14px;font-weight:700;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .adm-tabs .subtabs button{flex:none;min-height:36px;margin:0;padding:5px 10px;border:0;border-radius:9px;text-align:left}
+  .adm-tabs .subtabs button[aria-pressed="true"]{background:var(--accent-soft)}
+  .adm-top:has(#tabs:not([hidden])) .adm-right{margin:0;padding-top:10px;border-top:1px solid var(--line);gap:6px}
+  .adm-top:has(#tabs:not([hidden])) .adm-right .who{order:-1;flex-basis:100%;max-width:100%;padding:0 6px}
+  .adm-top:has(#tabs:not([hidden])) .adm-right .btn{flex:1 1 auto;padding:0 8px;font-size:14px;white-space:nowrap}
+  .adm-main{width:100%;max-width:1400px;padding:14px 22px 60px}
+  .clshead{margin-bottom:8px}
+  /* danh sách học sinh: dòng gọn, tiêu đề cột dính trên đầu khi kéo xuống */
+  #memberList .tbl{overflow:clip}
+  #memberList .tbl td{padding-block:2px}
+  #memberList .tbl th{position:sticky;top:0;z-index:2}
 }
