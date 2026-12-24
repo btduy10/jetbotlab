@@ -65,8 +65,8 @@
         <div class="menu"><button class="btn ghost more" type="button" id="clsMore" data-menu aria-haspopup="true" aria-expanded="false" aria-label="Thao tác khác với lớp">⋯</button>
           <div class="menu-pop menu-list" hidden><button type="button" id="clsRename">Đổi tên lớp</button><button type="button" id="clsArchive">Lưu trữ lớp</button><button type="button" class="danger" id="clsDelete">Xoá lớp</button></div></div>
       </div></div>
-    <div class="gcbox tchwrap" id="tchWrap" hidden></div>
-    <nav class="subtabs" id="clsTabs">
+    <div class="clsgrid">
+    <nav class="subtabs" id="clsTabs" aria-label="Mục của lớp">
       <button data-sub="members" aria-pressed="true">Học sinh</button>
       <button data-sub="assign" aria-pressed="false">Giao bài</button>
       <button data-sub="progress" aria-pressed="false">Tiến độ &amp; chấm bài</button>
@@ -74,6 +74,7 @@
       <button data-sub="news" aria-pressed="false">Bảng tin</button>
       <button data-sub="live" aria-pressed="false">Tiết học</button>
     </nav>
+    <div class="clsmain">
     <div class="subpane" data-sub="members">
       <div class="sec-h"><span class="muted" id="memberCount"></span><button class="btn primary" type="button" data-open="fMembers">+ Thêm học sinh</button></div>
       <form id="fMembers" class="card" hidden>
@@ -139,6 +140,8 @@
       <div class="liveboard" id="lvBoard" hidden></div>
       <div id="liveTable"></div>
     </div>
+    </div>
+    </div>
   </section>
 
   <section id="vShared" hidden>
@@ -160,6 +163,8 @@
       <input name="email" type="email" placeholder="giaovien@gmail.com" required aria-label="Email giáo viên">
       <button class="btn primary" type="submit">+ Cấp quyền giáo viên</button>
     </form>
+    <h2 class="sec">Phân công lớp dạy</h2>
+    <p class="a-hint" id="tchNote" hidden></p>
     <div id="teacherList" class="list"></div>
     <h2 class="sec">Google Drive của giáo viên</h2>
     <div id="driveOverview"></div>

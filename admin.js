@@ -61,16 +61,39 @@ $("#fLogin").addEventListener("submit", async e => {
 });
 $("#bLogout").onclick = async () => { try { await api("/api/auth?a=logout", { method: "POST" }); } catch (e) {} ME_USER = null; showLogin(); };
 
-/* ---------- giáo viên (chỉ admin) ---------- */
+/* ---------- giáo viên (chỉ admin): cấp quyền + phân công lớp dạy ----------
+   Giáo viên được phân công thấy lớp trong trang của mình, quản lý học sinh, giao bài, chấm (không xoá lớp). */
 async function loadTeachers(){
-  const el = $("#teacherList");
   if (window.loadAdminExtras) loadAdminExtras();
+  await renderTeachers();
+}
+async function renderTeachers(){
+  const el = $("#teacherList"), note = $("#tchNote");
   try {
-    const j = await api("/api/class?a=teachers");
-    el.innerHTML = j.teachers.length ? j.teachers.map(t => `<div class="row"><div></div><div><b>${esc(t.email)}</b><div class="a-meta">${esc(t.name || "chưa đăng nhập lần nào")}${t.last_login ? " · đăng nhập " + new Date(t.last_login).toLocaleString("vi-VN") : ""}</div></div>
-      <div class="acts"><button class="danger" data-email="${esc(t.email)}">Bỏ quyền</button></div></div>`).join("") : '<div class="empty">Chưa có giáo viên nào.</div>';
+    const [j, k] = await Promise.all([api("/api/class?a=teachers"), api("/api/class?a=classes").catch(e => ({ err: e.message }))]);   // đăng nhập bằng mật khẩu thì không đọc được lớp
+    const all = (k.classes || []).filter(c => !c.archived), none = all.filter(c => !c.teachers.length && !j.teachers.some(t => t.email === c.teacher_email));
+    note.hidden = !k.err && !none.length;
+    note.textContent = k.err ? "Chưa phân công được: " + k.err : "Lớp chưa có giáo viên dạy: " + none.map(c => c.name).join(", ");
+    el.innerHTML = j.teachers.length ? j.teachers.map(t => {
+      const own = all.filter(c => c.teacher_email === t.email), has = all.filter(c => c.teachers.includes(t.email) && c.teacher_email !== t.email), free = all.filter(c => !own.includes(c) && !has.includes(c));
+      return `<div class="row tch" data-t="${esc(t.email)}"><div></div><div><b>${esc(t.name || t.email)}</b><div class="a-meta">${t.name ? esc(t.email) : "chưa đăng nhập lần nào"}${t.last_login ? " · đăng nhập " + new Date(t.last_login).toLocaleString("vi-VN") : ""}</div>
+        ${k.err ? "" : `<div class="tchbox"><span class="bar-lbl">Lớp dạy</span>${own.map(c => `<span class="chip own" title="Lớp do giáo viên này tạo">${esc(c.name)} <small>tự tạo</small></span>`).join("")}${has.map(c => `<span class="chip">${esc(c.name)} <button type="button" class="x" data-off="${c.id}" data-name="${esc(c.name)}" title="Gỡ phân công" aria-label="Gỡ ${esc(t.email)} khỏi lớp ${esc(c.name)}">✕</button></span>`).join("")}${own.length || has.length ? "" : '<span class="muted">chưa phân công</span>'}
+        ${free.length ? `<select data-on aria-label="Phân công lớp cho ${esc(t.email)}"><option value="">+ Phân công lớp…</option>${free.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}</select>` : ""}</div>`}</div>
+      <div class="acts"><button class="danger" data-email="${esc(t.email)}">Bỏ quyền</button></div></div>`; }).join("") : '<div class="empty">Chưa có giáo viên nào. Nhập Gmail của giáo viên ở trên để cấp quyền.</div>';
   } catch (e){ el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
+$("#teacherList").addEventListener("change", async e => {
+  const s = e.target.closest("select[data-on]"); if (!s || !s.value) return;
+  const email = s.closest(".row").dataset.t, name = s.selectedOptions[0].textContent; s.disabled = true;
+  try { await api("/api/class?a=class_teachers", { method: "POST", body: JSON.stringify({ class: +s.value, email }) }); toast(`Đã phân công ${email} dạy lớp ${name}`); } catch (x){ toast(x.message); }
+  renderTeachers();
+});
+$("#teacherList").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-off]"); if (!b) return; const email = b.closest(".row").dataset.t;
+  if (!confirm(`Gỡ phân công ${email} khỏi lớp ${b.dataset.name}?`)) return;
+  try { await api(`/api/class?a=class_teachers&class=${b.dataset.off}&email=${encodeURIComponent(email)}`, { method: "DELETE" }); toast("Đã gỡ phân công"); } catch (x){ toast(x.message); }
+  renderTeachers();
+});
 $("#fTeacher").addEventListener("submit", async e => {
   e.preventDefault(); const email = e.target.elements.email.value.trim();
   try { await api("/api/class?a=teachers", { method: "POST", body: JSON.stringify({ email }) }); e.target.reset(); toast("Đã cấp quyền giáo viên"); loadTeachers(); } catch (x){ toast(x.message); }
