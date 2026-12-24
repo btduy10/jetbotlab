@@ -295,7 +295,7 @@ async function upsertSubmission(u, id, notebook, submit, ran){
   const nb = cleanNotebook(notebook), runs = cleanCellRuns(ran, nb);
   const r = await q(`INSERT INTO submissions (assignment_id, user_id, notebook, status, submitted_at, last_at, cell_runs)
       VALUES ($1, $2, $3, CASE WHEN $4 THEN 'submitted' ELSE 'started' END, CASE WHEN $4 THEN now() END, now(), $5)
-    ON CONFLICT (assignment_id, user_id) DO UPDATE SET notebook = EXCLUDED.notebook, last_at = now(), cell_runs = COALESCE(EXCLUDED.cell_runs, submissions.cell_runs),
+    ON CONFLICT (assignment_id, user_id) DO UPDATE SET notebook = EXCLUDED.notebook, last_at = now(), cell_runs = COALESCE(EXCLUDED.cell_runs, submissions.cell_runs), auto_stats = NULL,
       status = CASE WHEN $4 THEN 'submitted' ELSE submissions.status END,
       submitted_at = CASE WHEN $4 THEN now() ELSE submissions.submitted_at END
     RETURNING id, status, submitted_at`, [id, u.id, JSON.stringify(nb), !!submit, runs && JSON.stringify(runs)]);
@@ -348,19 +348,56 @@ ACTIONS.beat = { POST: async (req, res) => {
   send(res, 200, { ok: true });
 } };
 
+// Số liệu của bài làm để máy đề xuất điểm (autoGrade trong lessons.js): ô có code thật và chạy được, chất lượng code, theo từng "Câu n".
+function codeStats(nb, runs){
+  const list = runs && Array.isArray(runs.list) ? runs.list : [], qs = new Map(); let ok = 0, total = 0, cur = null; const src = [];
+  (Array.isArray(nb) ? nb : []).forEach((c, i) => {
+    const text = String(c[1] || "");
+    if (c[0] !== "code"){ const m = /(?:^|\n)[#*\s>]*(?:Câu|Question)\s*(\d{1,2})\b/i.exec(text); if (m) cur = +m[1]; return; }
+    const lines = text.split("\n").filter(l => l.trim() && !l.trim().startsWith("#")), good = lines.length > 0 && list[i] === "ok";
+    total++; if (good) ok++; if (lines.length) src.push(text);
+    if (cur){ const x = qs.get(cur) || [0, 0]; if (good) x[0]++; x[1]++; qs.set(cur, x); }
+  });
+  const code = src.join("\n"), n = code.split("\n").filter(l => l.trim() && !l.trim().startsWith("#")).length;
+  const cq = n ? Math.min(3, 1.5 + (/\b(def|for|while)\b/.test(code) ? 1 : 0) + (/#/.test(code) ? 0.5 : 0) + (n <= 40 ? 0.5 : 0)) : 0;
+  return { ok, total, code: cq, q: Object.fromEntries(qs) };
+}
+// Tính bù cho các bài vừa lưu (auto_stats = NULL) của một lớp / một bài làm
+async function fillStats(where, id){
+  const rows = await q(`SELECT s.id, md5(s.notebook::text) AS m, s.notebook, s.cell_runs FROM submissions s JOIN assignments a ON a.id = s.assignment_id
+    WHERE s.auto_stats IS NULL AND s.notebook IS NOT NULL AND ${where} = $1 LIMIT 300`, [id]);
+  if (!rows.length) return;
+  const st = rows.map(r => ({ id: N(r.id), m: r.m, v: codeStats(r.notebook, r.cell_runs) }));
+  // chỉ ghi khi bài chưa bị lưu đè trong lúc tính
+  await q(`UPDATE submissions s SET auto_stats = x.v FROM jsonb_to_recordset($1::jsonb) AS x(id BIGINT, m TEXT, v JSONB)
+    WHERE s.id = x.id AND s.auto_stats IS NULL AND md5(s.notebook::text) = x.m`, [JSON.stringify(st)]);
+}
+// ?since=<now của lần trước>: chỉ trả các bài làm vừa thay đổi (trang Tiến độ hỏi mỗi giây). sig đổi = danh sách lớp / bài giao đổi → tải lại hết.
 ACTIONS.progress = { GET: async (req, res) => {
-  const u = await needTeacher(req), id = intId(query(req).get("class")); await ownClass(u, id);
-  const assignments = (await q(`SELECT id, lesson_id, title, week_label, period_label, open_at, due_at, need_photo, grading, q_max FROM assignments
+  const u = await needTeacher(req), qs = query(req), id = intId(qs.get("class")); await ownClass(u, id);
+  const since = qs.get("since"), from = since ? new Date(since) : null;
+  if (from && isNaN(from)) throw new HttpError(400, "Mốc thời gian không hợp lệ");
+  const meta = (await q(`SELECT now() AS now,
+      (SELECT md5(COALESCE(string_agg(concat_ws('|', email, name, group_name, user_id), ',' ORDER BY email), '')) FROM class_members WHERE class_id = $1) AS m,
+      (SELECT md5(COALESCE(string_agg(concat_ws('|', id, lesson_id, title, week_label, period_label, due_at, grading, q_max), ',' ORDER BY id), '')) FROM assignments WHERE class_id = $1) AS a`, [id]))[0];
+  const out = { now: new Date(meta.now).toISOString(), sig: meta.m + meta.a };
+  const changed = from ? `AND (s.last_at >= $2 OR g.graded_at >= $2 OR g.returned_at >= $2 OR EXISTS (SELECT 1 FROM attachments t WHERE t.submission_id = s.id AND t.created_at >= $2))` : "";
+  const args = from ? [id, new Date(from.getTime() - 3000).toISOString()] : [id];   // lùi 3 giây: không sót giao dịch vừa ghi xong
+  const read = () => q(`SELECT s.id, s.assignment_id, m.email, s.status, s.completed, s.runs_count, s.active_seconds, s.best, s.robot_verified,
+      s.first_at, s.last_at, s.submitted_at, g.total, g.rating, g.scores, g.comment, g.graded_at, g.auto, g.returned_at, s.cell_runs->'ok' AS cells_ok, s.cell_runs->'err' AS cells_err, s.cell_runs->'total' AS cells_total,
+      s.auto_stats, (s.auto_stats IS NULL AND s.notebook IS NOT NULL) AS stale, (SELECT count(*) FROM attachments t WHERE t.submission_id = s.id) AS photos
+    FROM submissions s JOIN assignments a ON a.id = s.assignment_id JOIN class_members m ON m.class_id = a.class_id AND m.user_id = s.user_id
+    LEFT JOIN grades g ON g.submission_id = s.id WHERE a.class_id = $1 ${changed}`, args);
+  let subs = await read();
+  if (subs.some(s => s.stale)){ await fillStats("a.class_id", id); subs = await read(); }
+  out.subs = subs.map(({ stale, ...s }) => ({ ...s, id: N(s.id), assignment_id: N(s.assignment_id), runs_count: N(s.runs_count), active_seconds: N(s.active_seconds), total: N(s.total), photos: N(s.photos), cells_ok: N(s.cells_ok), cells_err: N(s.cells_err), cells_total: N(s.cells_total) }));
+  if (from) return send(res, 200, out);
+  out.assignments = (await q(`SELECT id, lesson_id, title, week_label, period_label, open_at, due_at, need_photo, grading, q_max FROM assignments
     WHERE class_id = $1 ORDER BY week_label, period_label, created_at`, [id])).map(r => ({ ...r, id: N(r.id) }));
-  const members = (await q(`SELECT m.email, m.name, m.group_name, m.user_id, u.name AS account_name FROM class_members m
+  out.members = (await q(`SELECT m.email, m.name, m.group_name, m.user_id, u.name AS account_name FROM class_members m
     LEFT JOIN users u ON u.id = m.user_id WHERE m.class_id = $1 ORDER BY m.group_name, m.name, m.email`, [id]))
     .map(r => ({ email: r.email, name: r.name || r.account_name || "", group: r.group_name, joined: r.user_id !== null }));
-  const subs = await q(`SELECT s.id, s.assignment_id, m.email, s.status, s.completed, s.runs_count, s.active_seconds, s.best, s.robot_verified,
-      s.first_at, s.last_at, s.submitted_at, g.total, g.rating, g.scores, g.comment, g.returned_at, s.cell_runs->'ok' AS cells_ok, s.cell_runs->'err' AS cells_err, s.cell_runs->'total' AS cells_total,
-      (SELECT count(*) FROM attachments t WHERE t.submission_id = s.id) AS photos
-    FROM submissions s JOIN assignments a ON a.id = s.assignment_id JOIN class_members m ON m.class_id = a.class_id AND m.user_id = s.user_id
-    LEFT JOIN grades g ON g.submission_id = s.id WHERE a.class_id = $1`, [id]);
-  send(res, 200, { assignments, members, subs: subs.map(s => ({ ...s, id: N(s.id), assignment_id: N(s.assignment_id), runs_count: N(s.runs_count), active_seconds: N(s.active_seconds), total: N(s.total), photos: N(s.photos), cells_ok: N(s.cells_ok), cells_err: N(s.cells_err), cells_total: N(s.cells_total) })) });
+  send(res, 200, out);
 } };
 
 // ---------- xem bài làm và chấm ----------
@@ -373,12 +410,13 @@ async function ownSubmission(u, sid){
 }
 ACTIONS.review = { GET: async (req, res) => {
   const u = await needTeacher(req), sid = intId(query(req).get("submission")), s = await ownSubmission(u, sid);
+  if (!s.auto_stats && s.notebook) s.auto_stats = codeStats(s.notebook, s.cell_runs);
   const runs = await q("SELECT at, ok, completed, metrics FROM runs WHERE submission_id = $1 ORDER BY at DESC LIMIT 30", [sid]);
   const g = await q("SELECT scores, total, rating, comment, graded_at, returned_at FROM grades WHERE submission_id = $1", [sid]);
   send(res, 200, { submission: { id: sid, assignment_id: N(s.assignment_id), lesson_id: s.lesson_id, title: s.title, due_at: s.due_at, class_id: N(s.class_id),
     student: { email: s.email, name: s.member_name || s.account_name || "" }, notebook: s.notebook, status: s.status, completed: s.completed,
     runs_count: N(s.runs_count), active_seconds: N(s.active_seconds), best: s.best, submitted_at: s.submitted_at, first_at: s.first_at, last_at: s.last_at,
-    robot_verified: s.robot_verified, need_photo: s.need_photo, grading: s.grading, q_max: s.q_max, cell_runs: s.cell_runs, attachments: await listAttachments(sid) }, runs, grade: g[0] ? { ...g[0], total: N(g[0].total) } : null });
+    robot_verified: s.robot_verified, need_photo: s.need_photo, grading: s.grading, q_max: s.q_max, cell_runs: s.cell_runs, auto_stats: s.auto_stats, attachments: await listAttachments(sid) }, runs, grade: g[0] ? { ...g[0], total: N(g[0].total) } : null });
 } };
 // Bài kiểm tra: 3 tiêu chí 4 + 3 + 3 (bước 0.5), cộng thẳng ra điểm /10.
 const SCORE_MAX = { task: 4, optim: 3, code: 3 }, SCORE_NAME = { task: "Hoàn thành nhiệm vụ", optim: "Tối ưu", code: "Chất lượng code" };
@@ -400,31 +438,26 @@ function cleanGrade(grading, b, qmax){
   if (!RATINGS.includes(b.rating)) throw new HttpError(400, "Hãy chọn xếp loại: Tốt, Khá, Đạt hoặc Chưa đạt");
   return { scores: {}, total: null, rating: b.rating };
 }
-const saveGrade = (sid, g, comment, uid) => q(`INSERT INTO grades (submission_id, scores, total, rating, comment, graded_by, graded_at) VALUES ($1, $2, $3, $4, $5, $6, now())
-    ON CONFLICT (submission_id) DO UPDATE SET scores = EXCLUDED.scores, total = EXCLUDED.total, rating = EXCLUDED.rating, comment = EXCLUDED.comment, graded_by = EXCLUDED.graded_by, graded_at = now()`,
-    [sid, JSON.stringify(g.scores), g.total, g.rating, comment, uid]);
+const saveGrade = (sid, g, comment, uid, auto) => q(`INSERT INTO grades (submission_id, scores, total, rating, comment, graded_by, graded_at, auto) VALUES ($1, $2, $3, $4, $5, $6, now(), $7)
+    ON CONFLICT (submission_id) DO UPDATE SET scores = EXCLUDED.scores, total = EXCLUDED.total, rating = EXCLUDED.rating, comment = EXCLUDED.comment, graded_by = EXCLUDED.graded_by, graded_at = now(), auto = EXCLUDED.auto`,
+    [sid, JSON.stringify(g.scores), g.total, g.rating, comment, uid, auto === true]);
+// Chấm một em; auto = giáo viên duyệt điểm máy đề xuất; return = trả bài luôn
 ACTIONS.grade = { POST: async (req, res) => {
   const u = await needTeacher(req), b = await readJsonBody(req, 16384), sid = intId(b.submission), s = await ownSubmission(u, sid);
-  const g = cleanGrade(s.grading, b, s.q_max); await saveGrade(sid, g, str(b.comment, 4000), u.id);
+  const g = cleanGrade(s.grading, b, s.q_max); await saveGrade(sid, g, str(b.comment, 4000), u.id, b.auto);
+  if (b.return === true) await q("UPDATE grades SET returned_at = now() WHERE submission_id = $1", [sid]);
   send(res, 200, { ok: true, total: g.total, rating: g.rating });
 } };
-// Chấm chung nhiều em một bài: { assignment, submissions: [id…], scores, comment, overwrite, return }
-ACTIONS.grade_many = { POST: async (req, res) => {
-  const u = await needTeacher(req), b = await readJsonBody(req, 65536), aid = intId(b.assignment), A = await ownAssignment(u, aid);
-  const ids = [...new Set((Array.isArray(b.submissions) ? b.submissions : []).slice(0, 500).map(intId))];
-  if (!ids.length) throw new HttpError(400, "Chưa chọn học sinh nào đã mở bài này");
-  const g = cleanGrade(A.grading, b, A.q_max), comment = str(b.comment, 4000);
+// Duyệt điểm máy đề xuất cho nhiều em một bài, mỗi em một điểm: { assignment, items: [{ submission, scores | rating }] }. Không đụng bài đã chấm.
+ACTIONS.grade_auto = { POST: async (req, res) => {
+  const u = await needTeacher(req), b = await readJsonBody(req, 262144), aid = intId(b.assignment), A = await ownAssignment(u, aid);
+  const items = new Map((Array.isArray(b.items) ? b.items : []).slice(0, 500).map(x => [intId(x && x.submission), cleanGrade(A.grading, x, A.q_max)]));
+  if (!items.size) throw new HttpError(400, "Không có bài nào để duyệt");
   const rows = await q(`SELECT s.id, (g.submission_id IS NOT NULL) AS graded FROM submissions s LEFT JOIN grades g ON g.submission_id = s.id
-    WHERE s.assignment_id = $1 AND s.id = ANY($2::bigint[])`, [aid, ids]);
-  if (rows.length !== ids.length) throw new HttpError(400, "Có bài làm không thuộc bài được giao này");
-  let graded = 0, kept = 0;
-  for (const r of rows){
-    if (r.graded && b.overwrite !== true){ kept++; continue; }
-    await saveGrade(N(r.id), g, comment, u.id); graded++;
-  }
-  let returned = 0;
-  if (b.return === true) returned = (await q("UPDATE grades SET returned_at = now() WHERE returned_at IS NULL AND submission_id = ANY($1::bigint[]) RETURNING submission_id", [rows.map(r => N(r.id))])).length;
-  send(res, 200, { ok: true, graded, kept, returned, total: g.total, rating: g.rating });
+    WHERE s.assignment_id = $1 AND s.id = ANY($2::bigint[])`, [aid, [...items.keys()]]);
+  if (rows.length !== items.size) throw new HttpError(400, "Có bài làm không thuộc bài được giao này");
+  const todo = rows.filter(r => !r.graded); for (const r of todo) await saveGrade(N(r.id), items.get(N(r.id)), "", u.id, true);
+  send(res, 200, { ok: true, graded: todo.length, kept: rows.length - todo.length });
 } };
 
 // ---------- trả bài: học sinh chỉ thấy điểm + nhận xét sau khi giáo viên trả ----------

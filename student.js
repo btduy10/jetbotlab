@@ -286,29 +286,17 @@ const numTxt = v => LANG === "vi" ? String(v).replace(".", ",") : String(v);
 const qTxt = a => a.grading === "questions" && a.scores && Array.isArray(a.scores.q) ? " (" + a.scores.q.map((v, i) => t("asQ").replace("{n}", i + 1) + " " + numTxt(v)).join(" · ") + ")" : "";
 const RV = { id: +new URLSearchParams(location.search).get("review") || null, d: null };
 const keyT = m => m && (m.reachT !== null && m.reachT !== undefined ? m.reachT : m.time);
-function rvSuggest(d){
-  const s = d.submission, b = s.best, cr = CUR_LESSON && CUR_LESSON.criteria;
-  const task = s.completed ? 4 : b && b.reached ? 3 : s.runs_count > 0 ? 2 : 0;
-  let optim = null;
-  if (cr && b && (cr.refTime || cr.refDistance)){
-    const rs = []; if (cr.refTime) rs.push(cr.refTime/Math.max(0.1, keyT(b))); if (cr.refDistance) rs.push(cr.refDistance/Math.max(0.01, b.dist));
-    optim = Math.round(3*Math.min(1, rs.reduce((x, y) => x + y, 0)/rs.length)*2)/2;
-  }
-  const code = CELLS.filter(c => c.type === "code" && !(c.meta && c.meta.editable === false)).map(c => c.src).join("\n"), lines = code.split("\n").filter(l => l.trim() && !l.trim().startsWith("#"));
-  const cq = Math.min(3, 1.5 + (/\b(def|for|while)\b/.test(code) ? 1 : 0) + (/#/.test(code) ? 0.5 : 0) + (lines.length && lines.length <= 40 ? 0.5 : 0));
-  return { task, optim, code: lines.length ? cq : 0 };
-}
-// Gợi ý xếp loại từ gợi ý điểm (thang 4 + 3 + 3)
-function rvRate(sug){ const n = sug.task + (sug.optim === null ? 1.5 : sug.optim) + sug.code; return n >= 8.5 ? "T" : n >= 6.5 ? "K" : n >= 4.5 ? "D" : "C"; }
+// Điểm máy đề xuất: cùng công thức với trang Tiến độ (autoGrade trong lessons.js)
+const rvSuggest = d => { const s = d.submission; return autoGrade(s, CUR_LESSON && CUR_LESSON.criteria, s.grading, s.q_max); };
 function renderReview(){
   const el = $("#asBar"), d = RV.d; if (!d){ el.hidden = true; return; }
-  const s = d.submission, g = d.grade, sug = rvSuggest(d), b = s.best;
+  const s = d.submission, g = d.grade, ag = rvSuggest(d), sug = ag.scores, b = s.best;
   const score = s.grading === "score", MAX = { task: 4, optim: 3, code: 3 }, qs = s.grading === "questions" ? (s.q_max || []) : null;
-  const qcur = qs ? (g && g.scores && Array.isArray(g.scores.q) && g.scores.q.length === qs.length ? g.scores.q : qs.slice()) : null;
+  const qcur = qs ? (g && g.scores && Array.isArray(g.scores.q) && g.scores.q.length === qs.length ? g.scores.q : sug.q) : null;
   const qsel = (i, m) => `<select data-q="${i}">${Array.from({ length: Math.round(m * 4) + 1 }, (_, k) => k / 4).map(n => `<option value="${n}"${n === qcur[i] ? " selected" : ""}>${n}</option>`).join("")}</select>`;
   const sel = (k, v) => `<select data-k="${k}">${Array.from({ length: MAX[k]*2 + 1 }, (_, i) => i/2).map(n => `<option${n === Math.min(MAX[k], v) ? " selected" : ""}>${n}</option>`).join("")}</select>`;
-  const cur = g && g.scores && g.scores.task !== undefined ? g.scores : { task: sug.task, optim: sug.optim === null ? 1.5 : sug.optim, code: sug.code };
-  const sugR = rvRate(sug), curR = g && g.rating || sugR;
+  const cur = g && g.scores && g.scores.task !== undefined ? g.scores : sug;
+  const sugR = ag.rating, curR = g && g.rating || sugR;
   const late = s.submitted_at && s.due_at && new Date(s.submitted_at) > new Date(s.due_at);
   el.innerHTML = `<span class="bar-lbl">${esc(t("rvLabel"))}</span><b>${esc(s.student.name || s.student.email)}</b><span class="muted">${esc(s.student.email)} · ${esc(s.title || s.lesson_id)}</span>`
     + `<span class="st ${s.status === "submitted" ? (late ? "late" : "sub") : ""}">${esc(s.status === "submitted" ? t("asSubmitted") + " " + fmtWhen(s.submitted_at) + (late ? " · " + t("asOverdue") : "") : t("asStarted"))}</span>`
@@ -316,7 +304,7 @@ function renderReview(){
     + `<span class="muted">${esc(t("rvStats").replace("{n}", s.runs_count).replace("{m}", Math.round(s.active_seconds/60)))}${b ? " · " + esc(t("rvBest").replace("{t}", (+keyT(b)).toFixed(1)).replace("{d}", (+b.dist).toFixed(2)).replace("{k}", b.coll)) : ""}</span>`
     + `<div class="rubric">` + (qs ? qs.map((m, i) => `<label>${esc(t("rvQ").replace("{n}", i + 1))} (0–${m}) ${qsel(i, m)}</label>`).join("") + `<b class="total" id="rvTotal"></b>` : score
       ? `<label>${esc(t("rvTask"))} (0–4) ${sel("task", cur.task)}<small>${esc(t("rvSug"))} ${sug.task}</small></label>`
-      + `<label>${esc(t("rvOptim"))} (0–3) ${sel("optim", cur.optim)}<small>${esc(t("rvSug"))} ${sug.optim === null ? "—" : sug.optim}</small></label>`
+      + `<label>${esc(t("rvOptim"))} (0–3) ${sel("optim", cur.optim)}<small>${esc(t("rvSug"))} ${sug.optim}</small></label>`
       + `<label>${esc(t("rvCode"))} (0–3) ${sel("code", cur.code)}<small>${esc(t("rvSug"))} ${sug.code}</small></label>`
       + `<b class="total" id="rvTotal"></b>`
       : `<label>${esc(t("rvRating"))} <select data-k="rating">${["T", "K", "D", "C"].map(r => `<option value="${r}"${r === curR ? " selected" : ""}>${esc(t("rate" + r))}</option>`).join("")}</select><small>${esc(t("rvSug"))} ${esc(t("rate" + sugR))}</small></label>`) + `</div>`

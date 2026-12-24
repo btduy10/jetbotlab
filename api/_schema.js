@@ -160,5 +160,9 @@ module.exports = [
     email TEXT NOT NULL,
     added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (class_id, email))`,
-  `CREATE INDEX IF NOT EXISTS class_teachers_email ON class_teachers(email)`
+  `CREATE INDEX IF NOT EXISTS class_teachers_email ON class_teachers(email)`,
+  // số liệu để máy đề xuất điểm (codeStats trong class.js), tính lại khi bài làm đổi: NULL = chưa tính
+  `ALTER TABLE submissions ADD COLUMN IF NOT EXISTS auto_stats JSONB`,
+  // giáo viên duyệt điểm máy đề xuất (true) hay tự chấm (false)
+  `ALTER TABLE grades ADD COLUMN IF NOT EXISTS auto BOOLEAN NOT NULL DEFAULT false`
 ];

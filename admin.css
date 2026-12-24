@@ -99,22 +99,8 @@ h3.wk{font-size:14px;text-transform:uppercase;letter-spacing:.06em;color:var(--a
 .tbl.prog{border:0;border-radius:0;min-width:640px}
 .tbl.prog th small,.tbl.prog td small{display:block;font-weight:400;color:var(--muted);font-size:12px}
 .tbl.prog th{white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis}
-.tbl.prog th.ck,.tbl.prog td.ck{width:34px;text-align:center;padding-inline:6px}
-.tbl.prog td.ck input,.tbl.prog th.ck input{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
-.tbl.prog tr.picked td{background:var(--accent-soft)}
-.pgpick{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:14px}
 .btn.sm{min-height:30px;padding:0 10px;font-size:13.5px;font-weight:500}
 .btn.sm.pick-sub{border-color:color-mix(in srgb, var(--accent) 55%, var(--line));color:var(--accent-ink);font-weight:600}
-.pgpick .pick-a{min-height:30px;padding:2px 8px;font-size:13.5px;max-width:260px}
-.card.bulk{display:grid;gap:10px;margin:0 0 10px;padding:14px;border-color:color-mix(in srgb, var(--accent) 45%, var(--line))}
-.bulk-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.bulk-h select{min-height:32px;padding:4px 8px}
-.bulk-sc{display:flex;align-items:flex-end;gap:10px 16px;flex-wrap:wrap}
-.bulk-sc label{display:grid;gap:4px;font-size:13.5px}
-.bulk-sc select{min-height:32px;padding:4px 8px;min-width:72px}
-.bulk-total{margin-left:auto;font-size:17.5px;color:var(--accent-ink)}
-.bulk-f{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
-.bulk-f .grow{flex:1}
 .tbl.prog td.grp{color:var(--muted);font-size:13px;white-space:nowrap}
 .tbl.prog td.pc{text-align:center;min-width:86px}
 .tbl.prog td.pc a{display:block;color:inherit;text-decoration:none;border-radius:var(--r-s);padding:3px 2px}
@@ -265,3 +251,58 @@ label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:
   .row .order{opacity:0;transition:opacity .12s ease}
   .row:hover .order,.row:focus-within .order{opacity:1}
 }
+/* ---------- tab Tiến độ & chấm bài: trực tiếp, thẻ số liệu, máy đề xuất / chấm tay / trả bài ---------- */
+.pglive{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--ok);padding:0 6px;white-space:nowrap}
+.pglive::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor;animation:pgpulse 2s ease-in-out infinite}
+.pglive.off{color:var(--err)}
+.pglive.off::before{animation:none}
+@keyframes pgpulse{50%{opacity:.35}}
+.pgstats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:0 0 10px}
+.pgstats button{display:flex;align-items:center;gap:10px;text-align:left;padding:10px 14px;min-height:60px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--fg);cursor:pointer;transition:border-color .12s ease,background-color .12s ease}
+.pgstats b{font-size:26px;line-height:1;font-variant-numeric:tabular-nums}
+.pgstats span{font-size:13.5px;font-weight:600;color:var(--muted);line-height:1.25}
+.pgstats .k-wait b{color:var(--hl-ink)}
+.pgstats .k-graded b{color:var(--info)}
+.pgstats .k-returned b{color:var(--ok)}
+.pgstats button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.pgacts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
+.pgacts .muted{flex:1;min-width:240px}
+.btn.sm{min-height:32px;padding:0 11px;font-size:14px}
+.btn[disabled]{cursor:default}
+.tbl.prog th .btn{margin-top:6px}
+.tbl.prog.one{min-width:880px}
+.tbl.prog.one td{padding:10px;vertical-align:top}
+.tbl.prog.one td small{margin-top:4px}
+.tbl.prog.one td.work{min-width:200px}
+.tbl.prog.one td.sug{min-width:200px;max-width:270px}
+.tbl.prog.one td.sug small{white-space:normal}
+.tbl.prog.one td.work a{color:var(--accent-ink);font-weight:600}
+.tbl.prog.one tr.s-none td{color:var(--muted)}
+.tbl.prog.one tr.s-wait td.stt{box-shadow:inset 3px 0 0 var(--hl)}
+.tbl.prog.one tr.editing td{background:var(--accent-soft)}
+.tbl.prog .pcc.part{color:var(--warn);font-weight:600}
+.line{display:flex;align-items:center;gap:8px;min-height:32px;white-space:nowrap}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--panel-2);color:var(--muted);white-space:nowrap;margin:0 4px 0 0}
+.pill.sub{background:var(--info-soft);color:var(--info)}
+.pill.late{background:var(--err-bg);color:var(--err)}
+.pill.star,.pill.ret{background:color-mix(in srgb, var(--ok) 14%, transparent);color:var(--ok)}
+.res{display:inline-flex;align-items:baseline;font-size:15px;font-weight:700;padding:4px 12px;border-radius:10px;background:color-mix(in srgb, var(--info) 14%, transparent);color:var(--info)}
+.tbl.prog .res small{display:inline;margin:0;font-size:12px;color:inherit;opacity:.75}
+.res.rt-T{background:color-mix(in srgb, var(--ok) 16%, transparent);color:var(--ok)}
+.res.rt-D{background:color-mix(in srgb, var(--warn) 16%, transparent);color:var(--warn)}
+.res.rt-C{background:color-mix(in srgb, var(--err) 14%, transparent);color:var(--err)}
+.res.soft{background:transparent;box-shadow:inset 0 0 0 1.5px color-mix(in srgb, currentColor 45%, transparent)}
+.tbl.prog tr.fresh td,.tbl.prog td.fresh{animation:pgfresh 5s ease-out}
+@keyframes pgfresh{0%,40%{background:var(--hl-soft)}}
+.tbl.prog.one tr.editrow>td{padding:0 10px 14px;background:var(--accent-soft)}
+.gform{display:grid;gap:12px;padding:14px;border:1px solid color-mix(in srgb, var(--accent) 45%, var(--line));border-radius:12px;background:var(--panel)}
+.gform .gf{display:flex;align-items:flex-end;gap:10px 16px;flex-wrap:wrap}
+.gform .gtotal{margin-left:auto;font-size:20px;color:var(--accent-ink)}
+.gform .actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gform .actions .grow{flex:1}
+.rates{display:flex;gap:8px;flex-wrap:wrap}
+.rates label{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:99px;font-size:15px;color:var(--fg);cursor:pointer}
+.rates label:has(input:checked){border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink)}
+.rates input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+@media (max-width:820px){ .pgstats{grid-template-columns:repeat(2,1fr)} }
+@media (prefers-reduced-motion:reduce){ .pglive::before,.tbl.prog tr.fresh td,.tbl.prog td.fresh{animation:none} }

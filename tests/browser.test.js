@@ -26,7 +26,7 @@ async function newPage(c = ctx){
 }
 before(async () => {
   S = await start();
-  B = await chromium.launch({ channel: process.env.PW_CHANNEL || "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  B = await chromium.launch({ channel: process.env.PW_CHANNEL || "chrome", args: process.env.PW_GPU ? ["--use-angle=" + process.env.PW_GPU, "--ignore-gpu-blocklist"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });   // PW_GPU=d3d11: vẽ bằng card đồ hoạ, nhanh hơn nhiều
 });
 after(async () => { if (B) await B.close(); S.close(); });
 beforeEach(async () => { problems = []; await open(); });
@@ -578,7 +578,7 @@ test("chấm theo câu: giáo viên nhập điểm tối đa từng câu khi gia
   const sctx = await B.newContext(); await sctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort()); const hs = await newPageIn(sctx);
   const code = await page.evaluate(id => fetch("/api/class?a=classes").then(r => r.json()).then(j => j.classes.find(c => c.id === id).join_code), cid);
   await login(hs, "hsq@test.local"); await hs.evaluate(c => joinClass(c), code); await hs.evaluate(id => openAssignment(id), aid); await hs.waitForFunction(() => AS.cur);
-  await hs.evaluate(id => api("/api/class?a=save", { method: "POST", body: JSON.stringify({ assignment: id, notebook: CELLS.map(c => [c.type, c.src]) }) }), aid);
+  await hs.evaluate(id => api("/api/class?a=save", { method: "POST", body: JSON.stringify({ assignment: id, notebook: CELLS.map(c => [c.type, c.src]), ran: CELLS.map(c => c.type === "code" ? "ok" : "") }) }), aid);
   // giáo viên chấm từng câu ở trang xem bài
   const sid = await page.evaluate(id => fetch("/api/class?a=progress&class=" + id).then(r => r.json()).then(j => j.subs[0].id), cid);
   const rv = await newPageIn(ctx); await rv.goto(S.base + "/?review=" + sid); await rv.waitForSelector("#rvTotal", { timeout: 40000 });
@@ -586,12 +586,12 @@ test("chấm theo câu: giáo viên nhập điểm tối đa từng câu khi gia
   await rv.selectOption("select[data-q='2']", "1.25"); await rv.selectOption("select[data-q='4']", "0.75"); assert.match(await rv.textContent("#rvTotal"), /8\.5\/10/);
   await rv.fill("#rvComment", "Câu 3 quay lố"); await rv.evaluate(() => document.querySelector("#rvSave").click()); await rv.waitForFunction(() => RV.d.grade && RV.d.grade.total === 8.5);
   await rv.reload(); await rv.waitForSelector("#rvTotal", { timeout: 40000 }); assert.equal(await rv.inputValue("select[data-q='2']"), "1.25");
-  // chấm chung ở tab Tiến độ: có ô từng câu
-  await page.evaluate(() => [...document.querySelectorAll(".subtabs button")].find(b => /Tiến độ/.test(b.textContent)).click()); await page.waitForSelector("#progressTable [data-pick]");
-  await page.check("#progressTable [data-pick]"); await page.waitForSelector("#pgBulk select[name=q4]"); assert.match(await page.textContent("#pgBulk"), /Câu 5 \(0–1,5\)[\s\S]*10\/10/);
-  assert.match(await page.getAttribute("#progressTable td.pc", "title"), /C1 1,5 · C2 2 · C3 1,25 · C4 3 · C5 0,75/);
+  // tab Tiến độ: chấm tay có ô từng câu, điền sẵn điểm đang có
+  await page.evaluate(() => [...document.querySelectorAll(".subtabs button")].find(b => /Tiến độ/.test(b.textContent)).click()); await page.waitForSelector("#progressTable .pgstats, #progressTable .prog");
+  await page.selectOption("#pgOne", String(aid)); await page.click("#progressTable [data-act=edit]"); await page.waitForSelector(".gform select[name=q4]"); assert.match(await page.textContent(".gform"), /Câu 5 \(0–1,5\)[\s\S]*8,5\/10/);
+  assert.match(await page.textContent("#progressTable td.mine"), /C1 1,5 · C2 2 · C3 1,25 · C4 3 · C5 0,75/);
   // trả bài: học sinh thấy tổng và điểm từng câu
-  await rv.evaluate(() => document.querySelector("#rvReturn").click()); await rv.waitForFunction(() => RV.d.grade.returned_at);
+  await rv.evaluate(() => document.querySelector("#rvReturn").click()); await rv.waitForFunction(() => RV.d.grade.returned_at); await rv.close();   // bớt một trang 3D: máy chậm tải lại không kịp
   await hs.reload(); await hs.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns && KHO.ns !== "guest"); await hs.evaluate(id => openAssignment(id), aid); await hs.waitForFunction(() => AS.cur);
   assert.match(await hs.textContent("#asBar"), /Điểm 8,5\/10 \(C1 1,5 · C2 2 · C3 1,25 · C4 3 · C5 0,75\)/);
   await sctx.close();
@@ -615,6 +615,32 @@ test("tab Tiến độ: chọn xem một bài thì bảng chỉ còn cột bài 
   await page.selectOption("#pgOne", ""); assert.equal((await cols()).filter(t => /Bai [ABC]/.test(t)).length, 3);
   // ô "x/y ô" không được dính style .cells của sổ tay (padding 120px)
   assert.equal(await page.evaluate(() => { const s = document.createElement("span"); s.className = "pcc"; document.querySelector("#progressTable td.pc, #progressTable td").appendChild(s); const p = getComputedStyle(s).paddingBottom; s.remove(); return p; }), "0px");
+});
+test("tab Tiến độ trực tiếp: em nộp là hiện ngay, máy đề xuất, duyệt / chấm tay từng em, trả từng em hoặc tất cả", async () => {
+  const gv = client(S.base), C = "/api/class?a="; await gv.login("gvlive@test.local", "teacher");
+  const cid = (await gv.post(C + "classes", { name: "Lop Live" })).body.id, code = (await gv.get(C + "classes")).body.classes.find(c => c.id === cid).join_code;
+  const aid = (await gv.post(C + "assignments", { class: cid, lesson: "l5", title: "Bai Live", week: "1", period: "1", due_at: "2099-01-01T00:00:00Z", grading: "rating" })).body.id;
+  const hs = []; for (const k of [1, 2, 3]){ const h = client(S.base); await h.login(`live${k}@test.local`, "student"); await h.post(C + "join", { code }); hs.push(h); }
+  const nb = [["code", "for i in range(3):\n    print(i)  # in"]], hand = (h, ran) => h.post(C + "submit", { assignment: aid, notebook: nb, ran: [ran] });
+  await page.goto(S.base + "/admin"); await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvlive@test.local", name: "gv", role: "teacher" }) })); await page.goto(S.base + "/admin?tab=classes"); await page.click(`#classList .row[data-id="${cid}"] button[data-a=open]`);
+  await page.click('#clsTabs [data-sub="progress"]'); await page.waitForSelector("#progressTable table.prog"); await page.selectOption("#pgOne", String(aid));
+  const stat = k => page.textContent(`.pgstats .k-${k} b`), row = k => `#progressTable tr[data-key="live${k}@test.local"]`;
+  assert.equal(await stat("todo"), "3");
+  await hand(hs[0], "ok"); await page.waitForSelector(row(1) + ".s-wait", { timeout: 6000 });                 // không bấm gì, tự hiện
+  assert.match(await page.textContent(row(1) + " .sug"), /Tốt[\s\S]*1\/1 ô code chạy được/);
+  // đang gõ nhận xét cho em 1 thì em 2, 3 nộp: chữ đang gõ còn nguyên, con trỏ không mất
+  await page.click(row(1) + " [data-act=edit]"); await page.check(".gform input[value=K]"); await page.fill(".gform textarea", "Cố lên"); await page.focus(".gform textarea");
+  await hand(hs[1], "ok"); await hand(hs[2], "err"); await page.waitForSelector(row(3) + ".s-wait", { timeout: 6000 });
+  assert.equal(await page.inputValue(".gform textarea"), "Cố lên"); assert.equal(await page.evaluate(() => document.activeElement.name), "comment");
+  await page.click(".gform [value=ret]"); await page.waitForSelector(row(1) + ".s-returned"); assert.match(await page.textContent(row(1) + " .mine"), /Khá[\s\S]*chấm tay/);
+  assert.equal((await hs[0].get(C + "my")).body.assignments.find(x => x.id === aid).rating, "K");
+  await page.click(row(2) + " [data-act=auto]"); await page.waitForSelector(row(2) + ".s-graded"); assert.match(await page.textContent(row(2) + " .mine"), /duyệt máy đề xuất/);
+  assert.equal((await hs[1].get(C + "my")).body.assignments.find(x => x.id === aid).rating, null);
+  await page.click(row(2) + " [data-act=ret]"); await page.waitForSelector(row(2) + ".s-returned");
+  await page.click("[data-act=autoall]"); await page.waitForSelector(row(3) + ".s-graded"); page.once("dialog", d => d.accept().catch(() => {}));
+  await page.click("[data-act=retall]"); await page.waitForSelector(row(3) + ".s-returned"); assert.equal(await stat("returned"), "3");
+  await page.click(".pgstats .k-wait"); assert.match(await page.textContent("#progressTable tbody"), /Không có em nào/);
+  await hand(hs[1], "ok"); await page.waitForSelector(row(2) + ".s-wait", { timeout: 6000 }); assert.match(await page.textContent(row(2)), /Nộp lại/);   // nộp lại → quay về Chờ chấm
 });
 test("trang Giáo viên gọn: đầu lớp một dòng + menu, danh sách trước form, không báo lỗi khi vừa mở form, Tiết học chỉ hiện nút đúng lúc", async () => {
   await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvgon@test.local", name: "gv", role: "teacher" }) }));

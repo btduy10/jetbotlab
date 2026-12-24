@@ -97,23 +97,33 @@ test("mỗi học sinh chỉ ở một lớp: tự vào lớp thứ hai và giá
   assert.equal((await hs3.post(C + "join", { code })).status, 409);
 });
 
-test("chấm chung: chỉ bài của đúng bài được giao; không ghi đè bài đã chấm trừ khi chọn; trả bài luôn", async () => {
+test("duyệt điểm máy đề xuất cho nhiều em: chỉ bài của đúng bài được giao, không đụng bài đã chấm; cập nhật trực tiếp chỉ trả bài vừa đổi", async () => {
   const hs4 = client(S.base); await hs4.login("hs4@test.local", "student"); assert.equal((await hs4.post(C + "join", { code })).status, 200);
   const a2 = (await gv.post(C + "assignments", { class: cid, lesson: "l4", title: "Chung", week: "T9", period: "1", due_at: "2099-01-01T00:00:00Z", grading: "score" })).body.id;
-  for (const h of [hs1, hs4]) await h.post(C + "save", { assignment: a2, notebook: [["code", "1"]] });
-  const subs = (await gv.get(C + "progress&class=" + cid)).body.subs.filter(s => s.assignment_id === a2), s1 = subs.find(s => s.email === "hs1@test.local").id, s4 = subs.find(s => s.email === "hs4@test.local").id;
+  await hs1.post(C + "save", { assignment: a2, notebook: [["code", "1"]] });
+  await hs4.post(C + "submit", { assignment: a2, notebook: [["md", "## Câu 1"], ["code", "for i in range(3):\n    print(i)  # in"], ["md", "**Câu 2**"], ["code", "# chưa làm"], ["code", "x = 1"]], ran: ["", "ok", "", "ok", "err"] });
+  const all = (await gv.get(C + "progress&class=" + cid)).body, subs = all.subs.filter(s => s.assignment_id === a2), s1 = subs.find(s => s.email === "hs1@test.local").id, s4 = subs.find(s => s.email === "hs4@test.local").id;
+  assert.deepEqual(subs.find(s => s.id === s4).auto_stats, { ok: 1, total: 3, code: 3, q: { 1: [1, 1], 2: [0, 2] } });   // ô chỉ có chú thích không tính là làm được
+  const it = (id, t) => ({ submission: id, scores: { task: t, optim: t > 3 ? 3 : t, code: t > 3 ? 3 : t } }), other = all.subs.find(s => s.assignment_id !== a2).id;
   await gv.post(C + "grade", { submission: s1, scores: { task: 1, optim: 1, code: 1 } });
-  const other = (await gv.get(C + "progress&class=" + cid)).body.subs.find(s => s.assignment_id !== a2).id;
-  assert.equal((await gv.post(C + "grade_many", { assignment: a2, submissions: [s1, other], scores: { task: 4, optim: 3, code: 3 } })).status, 400);
-  assert.equal((await gv2.post(C + "grade_many", { assignment: a2, submissions: [s4], scores: { task: 4, optim: 3, code: 3 } })).status, 403);
-  assert.equal((await gv.post(C + "grade_many", { assignment: a2, submissions: [s4], scores: { task: 4, optim: 4, code: 4 } })).status, 400);   // tối ưu, code tối đa 3
-  let r = (await gv.post(C + "grade_many", { assignment: a2, submissions: [s1, s4], scores: { task: 4, optim: 3, code: 3 }, comment: "Tốt" })).body;
-  assert.deepEqual([r.graded, r.kept, r.returned, r.total], [1, 1, 0, 10]);   // 4 + 3 + 3 = 10
-  const tot = async () => Object.fromEntries((await gv.get(C + "progress&class=" + cid)).body.subs.filter(s => s.assignment_id === a2).map(s => [s.email, s.total]));
-  assert.deepEqual(await tot(), { "hs1@test.local": 3, "hs4@test.local": 10 });
-  r = (await gv.post(C + "grade_many", { assignment: a2, submissions: [s1, s4], scores: { task: 3.5, optim: 2.5, code: 3 }, overwrite: true, return: true })).body;
-  assert.deepEqual([r.graded, r.kept, r.returned], [2, 0, 2]);
+  assert.equal((await gv.post(C + "grade_auto", { assignment: a2, items: [it(s4, 4), it(other, 4)] })).status, 400);
+  assert.equal((await gv2.post(C + "grade_auto", { assignment: a2, items: [it(s4, 4)] })).status, 403);
+  assert.equal((await gv.post(C + "grade_auto", { assignment: a2, items: [it(s4, 5)] })).status, 400);
+  assert.equal((await gv.post(C + "grade_auto", { assignment: a2, items: [] })).status, 400);
+  // chờ quá khoảng lùi 3 giây rồi mới lấy mốc: không có gì đổi thì trả rỗng
+  await new Promise(r => setTimeout(r, 3300));
+  const now = (await gv.get(C + "progress&class=" + cid)).body.now, live = () => gv.get(C + "progress&class=" + cid + "&since=" + encodeURIComponent(now)).then(r => r.body);
+  let l = await live(); assert.deepEqual(l.subs, []); assert.equal(l.members, undefined); assert.equal(l.sig, all.sig);
+  assert.equal((await gv2.get(C + "progress&class=" + cid + "&since=" + encodeURIComponent(now))).status, 403);
+  assert.equal((await gv.get(C + "progress&class=" + cid + "&since=abc")).status, 400);
+  const r = (await gv.post(C + "grade_auto", { assignment: a2, items: [it(s1, 4), it(s4, 4)] })).body; assert.deepEqual([r.graded, r.kept], [1, 1]);
+  l = await live(); assert.deepEqual(l.subs.map(s => [s.id, s.total, s.auto, s.returned_at]), [[s4, 10, true, null]]);
+  assert.equal((await hs4.get(C + "my")).body.assignments.find(x => x.id === a2).total, null);   // chưa trả: học sinh chưa thấy
+  // chấm tay kèm trả luôn; trả tất cả chỉ trả các em còn lại
+  await gv.post(C + "grade", { submission: s4, scores: { task: 3.5, optim: 2.5, code: 3 }, return: true });
   assert.equal((await hs4.get(C + "my")).body.assignments.find(x => x.id === a2).total, 9);
+  assert.equal((await gv.post(C + "return", { assignment: a2 })).body.returned, 1);
+  await gv.post(C + "members", { class: cid, text: "hs4@test.local, Tên mới" }); assert.notEqual((await live()).sig, all.sig);   // danh sách lớp đổi → trang tải lại hết
 });
 
 
@@ -133,8 +143,7 @@ test("chấm theo câu: điểm tối đa từng câu cộng đủ 10, chấm t�
   const rv = (await gv.get(C + "review&submission=" + sid)).body;
   assert.deepEqual([rv.submission.grading, rv.submission.q_max, rv.grade.scores.q, rv.grade.total], ["questions", [1.5, 2, 2, 3, 1.5], [1.5, 2, 1.75, 2.5, 1], 8.75]);
   assert.equal((await hs1.get(C + "my")).body.assignments.find(x => x.id === a3).scores, null);   // chưa trả: học sinh chưa thấy
-  const many = (await gv.post(C + "grade_many", { assignment: a3, submissions: [sid], scores: { q: [1.5, 2, 2, 3, 1.5] }, overwrite: true, return: true })).body;
-  assert.deepEqual([many.graded, many.returned, many.total], [1, 1, 10]);
+  assert.equal((await gv.post(C + "grade", { submission: sid, scores: { q: [1.5, 2, 2, 3, 1.5] }, return: true })).body.total, 10);
   const my = (await hs1.get(C + "my")).body.assignments.find(x => x.id === a3);
   assert.deepEqual([my.total, my.scores.q, my.grading], [10, [1.5, 2, 2, 3, 1.5], "questions"]);
   const sub = (await hs1.get(C + "sub&assignment=" + a3)).body;

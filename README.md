@@ -81,9 +81,10 @@ của trường đó. Mỗi trường có CSDL, admin và Drive giáo viên riê
 5. **Giao bài**: chọn bài, Tuần, Tiết, ngày mở, hạn nộp, **hướng dẫn**, tick *Bắt buộc nộp kèm ảnh* nếu cần.
 6. Học sinh làm bài, bấm **📷 Thêm ảnh** (chụp bằng điện thoại được, ảnh tự thu nhỏ, lưu vào Drive của giáo viên:
    `JetBot Lab – <giáo viên> / <lớp> / <bài>`), rồi **Nộp bài**.
-7. **Tiến độ & chấm bài**: bảng học sinh × bài (◐ đang làm · ✓ đã nộp · ★ đạt tiêu chí, số lần chạy, phút, 📷 số ảnh, điểm),
-   cờ *Cần hỗ trợ* / *Có thể nâng cấp độ*, tải CSV. Bấm vào ô để mở code và ảnh của em **trong lab ảo**, chạy lại,
-   chấm 3 tiêu chí (có gợi ý điểm), nhận xét → **Lưu điểm** → **Trả bài** (học sinh chỉ thấy điểm sau khi trả).
+7. **Tiến độ & chấm bài**: tự cập nhật mỗi giây (`progress&since=`, chỉ gửi bài vừa đổi; lớp yên 1 phút thì 3 giây; tab ẩn thì dừng).
+   Chọn một bài → mỗi em một dòng: bài làm · **máy đề xuất** (`autoGrade` trong `lessons.js`, tính từ kết quả chạy, không gọi AI ngoài) →
+   **Duyệt** hoặc **Chấm tay** → **Trả bài** từng em / tất cả (học sinh chỉ thấy điểm sau khi trả). "Tất cả các bài" là bảng tổng quan
+   học sinh × bài, có cờ *Cần hỗ trợ* / *Có thể nâng cấp độ*, tải CSV. "Xem bài" mở code và ảnh của em **trong lab ảo** để chạy lại và chấm.
    Trả cả lớp: tab *Giao bài* → **Trả bài (N)**. **Chép điểm** để dán vào Google Sheets / sổ điểm của trường.
 8. **Tài liệu**: tải tệp lên (code `.py`/`.ipynb`, mô hình AI `.pth`, PDF, `.zip`…, tối đa 500 MB/tệp), dùng chung cho lớp hoặc gắn
    với một bài. Tệp đi thẳng từ trình duyệt lên Google Drive của giáo viên (`JetBot Lab / Lớp / Tài liệu`), mở quyền *ai có link

@@ -133,27 +133,73 @@ $("#memberList").addEventListener("click", async e => {
   try { await api(`/api/class?a=members&class=${TC.cls.id}&email=${encodeURIComponent(email)}`, { method: "DELETE" }); loadMembers(); } catch (x){ toast(x.message); }
 });
 
-/* ---------- tiến độ: bảng học sinh × bài ---------- */
+/* ---------- tiến độ & chấm bài ---------- */
 window.CLASS_SUBTABS = Object.assign(window.CLASS_SUBTABS || {}, { progress: loadProgress });
-const PG = { d: null, week: "", one: "", sel: new Set() };   // one: id bài đang xem riêng ("" = tất cả)   // sel: email học sinh đang chọn để chấm chung
+// one: id bài đang chấm ("" = bảng tổng quan mọi bài); filter: lọc học sinh theo trạng thái; edit: { sid, … } em đang được chấm tay
+const PG = { d: null, cls: null, week: "", one: "", chosen: false, filter: "all", edit: null, fresh: new Map(), since: null, sig: "", act: Date.now(), timer: 0, busy: false };
 const median = a => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m])/2; };
 const subKey = (aid, email) => aid + "|" + email;
+const subMap = () => new Map(PG.d.subs.map(s => [subKey(s.assignment_id, s.email), s]));
 async function loadProgress(target){
   PG.el = target instanceof Element ? target : $("#progressTable");
-  const el = PG.el;
-  try { PG.d = await api("/api/class?a=progress&class=" + TC.cls.id); } catch (e){ el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
-  const weeks = [...new Set(PG.d.assignments.map(a => a.week_label || "—"))], sel = $("#pgWeek");
+  const el = PG.el, cid = TC.cls.id;
+  if (PG.cls !== cid) Object.assign(PG, { cls: cid, d: null, week: "", one: "", chosen: false, filter: "all", edit: null, fresh: new Map() });
+  let d; try { d = await api("/api/class?a=progress&class=" + cid); } catch (e){ if (!PG.d) el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; pgLive(false); pgNext(5000); return; }
+  if (!TC.cls || TC.cls.id !== cid) return;
+  PG.d = d; PG.since = d.now; PG.sig = d.sig;
+  const weeks = [...new Set(d.assignments.map(a => a.week_label || "—"))], sel = $("#pgWeek");
   sel.innerHTML = `<option value="">Tất cả các tuần</option>` + weeks.map(w => `<option>${esc(w)}</option>`).join("");
   if (weeks.includes(PG.week)) sel.value = PG.week; else PG.week = "";
-  renderProgress();
+  if (!PG.chosen && !PG.one) PG.one = firstToGrade();
+  pgLive(true); renderProgress(); pgNext();
 }
-// Ô "Xem một bài": danh sách bài trong tuần đang lọc; chọn một bài thì bảng chỉ còn cột đó (khỏi kéo ngang)
+// Mở tab lần đầu: vào thẳng bài có nhiều em chờ chấm nhất (chưa ai nộp thì xem bảng tổng quan)
+function firstToGrade(){
+  const n = new Map(); for (const s of PG.d.subs) if (s.status === "submitted") n.set(s.assignment_id, (n.get(s.assignment_id) || 0) + (gradeState(s) === "wait" ? 1000 : 1));
+  const top = [...n].sort((a, b) => b[1] - a[1])[0]; return top ? String(top[0]) : "";
+}
+/* ---- cập nhật trực tiếp: hỏi máy chủ mỗi giây, chỉ nhận bài vừa đổi; không ai thao tác và lớp yên 1 phút thì giãn ra 3 giây; tab bị ẩn thì dừng ---- */
+const pgOn = () => TC.sub === "progress" && !$("#vClass").hidden && PG.d && TC.cls && TC.cls.id === PG.cls;
+function pgNext(ms){ clearTimeout(PG.timer); if (TC.sub === "progress") PG.timer = setTimeout(pgPoll, ms || (Date.now() - PG.act < 60e3 ? 1000 : 3000)); }
+function pgLive(ok){ const e = $("#pgLive"); e.classList.toggle("off", !ok); e.textContent = ok ? "Trực tiếp" : "Mất kết nối, đang thử lại…"; }
+async function pgPoll(){
+  if (TC.sub !== "progress" || $("#vClass").hidden) return;
+  if (document.visibilityState !== "visible") return;      // quay lại tab thì visibilitychange gọi tiếp
+  if (!pgOn()) return loadProgress();
+  if (PG.busy) return pgNext();
+  const cid = PG.cls; PG.busy = true; let j = null, err = null;
+  try { j = await api(`/api/class?a=progress&class=${cid}&since=${encodeURIComponent(PG.since)}`); } catch (e){ err = e; }
+  PG.busy = false;
+  if (!pgOn() || PG.cls !== cid) return;
+  if (err){ pgLive(false); return pgNext(5000); }
+  if (j.sig !== PG.sig) return loadProgress();
+  PG.since = j.now; pgLive(true);
+  if (mergeSubs(j.subs)) renderProgress();
+  pgNext();
+}
+function mergeSubs(list){
+  const at = new Map(PG.d.subs.map((s, i) => [s.id, i])), names = []; let changed = false;
+  for (const s of list){
+    const i = at.get(s.id), old = i === undefined ? null : PG.d.subs[i];
+    if (old && JSON.stringify(old) === JSON.stringify(s)) continue;
+    changed = true; if (old) PG.d.subs[i] = s; else PG.d.subs.push(s);
+    if (s.status === "submitted" && (!old || old.submitted_at !== s.submitted_at)){ PG.fresh.set(s.id, Date.now()); const m = PG.d.members.find(x => x.email === s.email); names.push(m && m.name || s.email); }
+  }
+  if (names.length){ PG.act = Date.now(); toast(names.length === 1 ? `${names[0]} vừa nộp bài` : `${names.length} em vừa nộp bài`); setTimeout(() => { if (pgOn()) renderProgress(); }, 6000); }
+  return changed;
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && TC.sub === "progress" && !$("#vClass").hidden) pgNext(50); });
+for (const ev of ["pointerdown", "keydown", "pointermove"]) document.addEventListener(ev, () => { PG.act = Date.now(); }, { passive: true });
+
+// Ô "Xem một bài": danh sách bài trong tuần đang lọc; chọn một bài để chấm, hoặc xem bảng tổng quan
 function fillOne(){
   const sel = $("#pgOne"); if (!sel || !PG.d) return;
   const as = PG.d.assignments.filter(a => !PG.week || (a.week_label || "—") === PG.week);
   if (!as.some(a => String(a.id) === PG.one)) PG.one = "";
-  sel.innerHTML = `<option value="">Tất cả các bài (${as.length})</option>` + as.map(a => `<option value="${a.id}">${esc(a.title || lessonTitle(a.lesson_id))}</option>`).join("");
-  sel.value = PG.one; sel.hidden = as.length < 2;
+  const wait = a => PG.d.subs.filter(s => s.assignment_id === a.id && gradeState(s) === "wait").length;
+  const html = `<option value="">Tất cả các bài (${as.length})</option>` + as.map(a => { const n = wait(a); return `<option value="${a.id}">${esc(aName(a))}${n ? ` · ${n} chờ chấm` : ""}</option>`; }).join("");
+  if (sel.dataset.html !== html && document.activeElement !== sel){ sel.innerHTML = html; sel.dataset.html = html; }
+  sel.value = PG.one; sel.hidden = !as.length;
 }
 // Cờ gợi ý: cần hỗ trợ / có thể nâng cấp độ (theo các bài đang xem)
 function studentFlags(m, as, map, med){
@@ -172,97 +218,164 @@ function studentFlags(m, as, map, med){
   const canUp = !help.length && as.length && up === as.length && (avg === null || avg >= 8);
   return { help: [...new Set(help)], up: canUp };
 }
+// Vẽ lại bảng mà không làm mất ô đang gõ, vị trí cuộn: khung (đầu bảng) đổi mới dựng lại, còn lại chỉ thay những dòng khác trước.
+function patchTable(el, sig, head, rows, top, foot){
+  let tb = el.querySelector("tbody");
+  if (!tb || el.dataset.sig !== sig + head){
+    el.innerHTML = `<div class="pgtop"></div><div class="tblwrap"><table class="${sig}"><thead>${head}</thead><tbody></tbody></table></div><div class="pgfoot"></div>`;
+    el.dataset.sig = sig + head; tb = el.querySelector("tbody");
+  }
+  const set = (n, html) => { if (n._html !== html){ n.innerHTML = html; n._html = html; } };
+  set(el.querySelector(".pgtop"), top); set(el.querySelector(".pgfoot"), foot);
+  const have = new Map([...tb.children].map(r => [r.dataset.key, r])); let at = tb.firstChild;
+  for (const [key, cls, html] of rows){
+    let r = have.get(key); have.delete(key);
+    if (!r){ r = document.createElement("tr"); r.dataset.key = key; }
+    if (r.className !== cls) r.className = cls;
+    set(r, html);
+    if (r === at) at = at.nextSibling; else tb.insertBefore(r, at);
+  }
+  for (const r of have.values()) r.remove();
+}
 function renderProgress(){
   const d = PG.d, el = PG.el || $("#progressTable"); if (!d) return;
   fillOne();
-  const as = d.assignments.filter(a => (!PG.week || (a.week_label || "—") === PG.week) && (!PG.one || String(a.id) === PG.one));
-  if (PG.one && PG.bulk) PG.bulk.aid = +PG.one;
-  if (!d.members.length || !as.length){ el.innerHTML = `<div class="empty">${!d.members.length ? "Lớp chưa có học sinh." : "Chưa có bài được giao trong tuần này."}</div>`; return; }
-  const map = new Map(d.subs.map(s => [subKey(s.assignment_id, s.email), s]));
-  const med = new Map(as.map(a => [a.id, median(d.subs.filter(s => s.assignment_id === a.id).map(s => s.active_seconds))]));
+  const live = el.id !== "progressTable", as = d.assignments.filter(a => (!PG.week || (a.week_label || "—") === PG.week) && (live || !PG.one || String(a.id) === PG.one));
+  if (!d.members.length || !as.length){ delete el.dataset.sig; el.innerHTML = `<div class="empty">${!d.members.length ? "Lớp chưa có học sinh. Mở tab Học sinh để thêm, hoặc gửi mã lớp cho các em." : "Chưa có bài được giao trong tuần này."}</div>`; return; }
+  if (!live && PG.one) renderGrading(el, as[0]); else renderMatrix(el, as, live);
+}
+/* ---- bảng tổng quan: học sinh × bài ---- */
+function renderMatrix(el, as, live){
+  const d = PG.d, map = subMap(), med = new Map(as.map(a => [a.id, median(d.subs.filter(s => s.assignment_id === a.id).map(s => s.active_seconds))]));
   const cell = (a, m) => {
     const s = map.get(subKey(a.id, m.email));
     if (!s) return `<td class="pc none" title="Chưa mở bài">—</td>`;
-    const late = s.submitted_at && a.due_at && new Date(s.submitted_at) > new Date(a.due_at);
-    const icon = s.completed ? "★" : s.status === "submitted" ? "✓" : "◐", cls = s.completed ? "done" : s.status === "submitted" ? "sub" : "wip";
+    const late = isLate(a, s), icon = s.completed ? "★" : s.status === "submitted" ? "✓" : "◐", cls = s.completed ? "done" : s.status === "submitted" ? "sub" : "wip";
     const cellTxt = s.cells_total ? `${s.cells_ok}/${s.cells_total} ô` : "";
-    const tip = gradeTip(a, s).slice(3) + (qDetail(a, s) ? " · " : "") + `${s.status === "submitted" ? "Đã nộp" + (late ? " (muộn)" : "") : "Đang làm"} · ${s.runs_count} lần chạy · ${Math.round(s.active_seconds/60)} phút${s.cells_total ? ` · ${s.cells_ok}/${s.cells_total} ô code đã chạy${s.cells_err ? `, ${s.cells_err} ô lỗi` : ""}` : ""}${s.photos ? ` · ${s.photos} ảnh` : ""}${s.best ? ` · tốt nhất ${(s.best.reachT ?? s.best.time).toFixed(1)} s` : ""}${s.robot_verified ? " · đã kiểm chứng robot thật" : ""}${s.total !== null ? (s.returned_at ? " · đã trả bài" : " · chưa trả bài") : ""}`;
-    return `<td class="pc ${cls}${late ? " late" : ""}" title="${esc(tip)}"><a href="/?review=${s.id}" target="_blank" rel="noopener"><span class="ic">${icon}</span>${hasGrade(s) ? `<b class="${s.returned_at ? "ret" : "draft"}${s.rating ? " rt rt-" + s.rating : ""}">${esc(String(gradeTxt(s)))}</b>` : ""}<small>${s.runs_count}× · ${Math.round(s.active_seconds/60)}′${cellTxt ? ` · <span class="pcc${s.cells_ok < s.cells_total || s.cells_err ? " part" : ""}">${cellTxt}</span>` : ""}${s.photos ? ` · ảnh ${s.photos}` : ""}${s.robot_verified ? " · robot thật ✓" : ""}</small></a></td>`;
+    const tip = gradeTip(a, s).slice(3) + (qDetail(a, s) ? " · " : "") + `${s.status === "submitted" ? "Đã nộp" + (late ? " (muộn)" : "") : "Đang làm"} · ${s.runs_count} lần chạy · ${Math.round(s.active_seconds/60)} phút${s.cells_total ? ` · ${s.cells_ok}/${s.cells_total} ô code đã chạy${s.cells_err ? `, ${s.cells_err} ô lỗi` : ""}` : ""}${s.photos ? ` · ${s.photos} ảnh` : ""}${s.best ? ` · tốt nhất ${(s.best.reachT ?? s.best.time).toFixed(1)} s` : ""}${s.robot_verified ? " · đã kiểm chứng robot thật" : ""}${hasGrade(s) ? (s.returned_at ? " · đã trả bài" : " · chưa trả bài") : ""}`;
+    return `<td class="pc ${cls}${late ? " late" : ""}${PG.fresh.has(s.id) && Date.now() - PG.fresh.get(s.id) < 5000 ? " fresh" : ""}" title="${esc(tip)}"><a href="/?review=${s.id}" target="_blank" rel="noopener"><span class="ic">${icon}</span>${hasGrade(s) ? `<b class="${s.returned_at ? "ret" : "draft"}${s.rating ? " rt rt-" + s.rating : ""}">${esc(String(gradeTxt(s)))}</b>` : ""}<small>${s.runs_count}× · ${Math.round(s.active_seconds/60)}′${cellTxt ? ` · <span class="pcc${s.cells_ok < s.cells_total || s.cells_err ? " part" : ""}">${cellTxt}</span>` : ""}${s.photos ? ` · ảnh ${s.photos}` : ""}${s.robot_verified ? " · robot thật ✓" : ""}</small></a></td>`;
   };
-  const vis = d.members.map(m => m.email), all = vis.length && vis.every(e => PG.sel.has(e));
-  const head = `<tr><th class="ck"><input type="checkbox" id="pgAll" aria-label="Chọn tất cả"${all ? " checked" : ""}></th><th class="stt">STT</th><th>Nhóm</th><th>Học sinh</th>${as.map(a => `<th title="${esc(lessonTitle(a.lesson_id))}">${esc(a.title || lessonTitle(a.lesson_id))}<small>${esc([a.period_label, a.due_at ? "hạn " + fmtDate(a.due_at) : ""].filter(Boolean).join(" · "))}</small></th>`).join("")}<th>Gợi ý</th></tr>`;
+  const colHead = a => { const n = d.subs.filter(s => s.assignment_id === a.id && gradeState(s) === "wait").length, name = esc(aName(a)), sub = esc([a.period_label, a.due_at ? "hạn " + fmtDate(a.due_at) : ""].filter(Boolean).join(" · "));
+    return `<th title="${esc(lessonTitle(a.lesson_id))}">${name}<small>${sub}</small>${live ? "" : `<button type="button" class="btn sm${n ? " primary" : " ghost"}" data-one="${a.id}">${n ? `Chấm ${n} bài` : "Xem bài này"}</button>`}</th>`; };
+  const head = `<tr><th class="stt">STT</th><th>Nhóm</th><th>Học sinh</th>${as.map(colHead).join("")}<th>Gợi ý</th></tr>`;
   const rows = d.members.map((m, i) => { const f = studentFlags(m, as, map, med);
-    return `<tr${PG.sel.has(m.email) ? ' class="picked"' : ""}><td class="ck"><input type="checkbox" data-pick="${esc(m.email)}" aria-label="Chọn ${esc(m.name || m.email)}"${PG.sel.has(m.email) ? " checked" : ""}></td><td class="stt">${i + 1}</td><td class="grp">${esc(m.group || "")}</td><td><b>${esc(m.name || m.email)}</b><small>${esc(m.email)}${m.joined ? "" : " · chưa đăng nhập"}</small></td>${as.map(a => cell(a, m)).join("")}
-      <td class="flags">${f.help.length ? `<span class="flag help" title="${esc(f.help.join(", "))}">Cần hỗ trợ</span>` : ""}${f.up ? '<span class="flag up">Có thể nâng cấp độ</span>' : ""}</td></tr>`; }).join("");
-  const foot = `<tr class="sum"><td></td><td></td><td></td><td>Tổng</td>${as.map(a => { const ss = d.subs.filter(s => s.assignment_id === a.id); return `<td>${ss.filter(s => s.status === "submitted").length}/${d.members.length} nộp · ${ss.filter(s => s.completed).length} ★</td>`; }).join("")}<td></td></tr>`;
-  el.innerHTML = bulkBar(as) + `<div class="tblwrap"><table class="tbl prog${as.length === 1 ? " one" : ""}"><thead>${head}</thead><tbody>${rows}${foot}</tbody></table></div>
-    <p class="a-hint">— chưa mở · ◐ đang làm · ✓ đã nộp · ★ đạt tiêu chí · Tốt / Khá / Đạt / Chưa đạt là xếp loại, số là điểm /10 của bài kiểm tra (<b class="draft">nghiêng</b> = chưa trả bài, học sinh chưa thấy) · “3× · 12′ · 7/9 ô · ảnh 2” = 3 lần chạy, 12 phút, 7 trên 9 ô code đã chạy được với code hiện tại, 2 ảnh. Bấm vào ô để xem code, ảnh, chạy lại và chấm.</p>`;
+    return [m.email, "", `<td class="stt">${i + 1}</td><td class="grp">${esc(m.group || "")}</td><td><b>${esc(m.name || m.email)}</b><small>${esc(m.email)}${m.joined ? "" : " · chưa đăng nhập"}</small></td>${as.map(a => cell(a, m)).join("")}
+      <td class="flags">${flagHtml(f)}</td>`]; });
+  rows.push(["__sum", "sum", `<td></td><td></td><td>Tổng</td>${as.map(a => { const ss = d.subs.filter(s => s.assignment_id === a.id); return `<td>${ss.filter(s => s.status === "submitted").length}/${d.members.length} nộp · ${ss.filter(s => s.completed).length} ★</td>`; }).join("")}<td></td>`]);
+  patchTable(el, "tbl prog", head, rows, "", `<p class="a-hint">— chưa mở · ◐ đang làm · ✓ đã nộp · ★ đạt tiêu chí · kết quả in <b class="draft">nghiêng</b> = chưa trả, học sinh chưa thấy. “3× · 12′ · 7/9 ô” = 3 lần chạy, 12 phút, 7 trên 9 ô code đã chạy được. Bấm vào ô để xem code của em đó.</p>`);
 }
-$("#pgWeek").addEventListener("change", e => { PG.week = e.target.value; renderProgress(); });
-$("#pgOne").addEventListener("change", e => { PG.one = e.target.value; renderProgress(); });
-/* ---------- chấm chung: chọn học sinh (tất cả / theo nhóm / từng em) rồi chấm một bài cho cả nhóm ---------- */
-// Kết quả một bài làm: xếp loại (bài thường) hoặc điểm /10 (bài kiểm tra)
+const flagHtml = f => (f.help.length ? `<span class="flag help" title="${esc(f.help.join(", "))}">Cần hỗ trợ</span>` : "") + (f.up ? '<span class="flag up">Có thể nâng cấp độ</span>' : "");
+
+/* ---- kết quả bài làm: xếp loại (bài thường) hoặc điểm /10 (bài kiểm tra) ---- */
 const RATE = { T: "Tốt", K: "Khá", D: "Đạt", C: "Chưa đạt" };
+const aName = a => a.title || lessonTitle(a.lesson_id);
+const isLate = (a, s) => !!(s.submitted_at && a.due_at && new Date(s.submitted_at) > new Date(a.due_at));
 const hasGrade = s => !!s && (s.total !== null || !!s.rating);
 const gradeTxt = s => !s ? "" : s.rating ? RATE[s.rating] || "" : s.total !== null ? s.total : "";
 const gradeTip = (a, s) => { const q = qDetail(a, s); return q ? " · " + q.map((v, i) => "C" + (i + 1) + " " + vn(v)).join(" · ") : ""; };
-const RATE_OPTS = cur => Object.entries(RATE).map(([k, v]) => `<option value="${k}"${k === cur ? " selected" : ""}>${v}</option>`).join("");
+// none chưa mở · doing đang làm · wait chờ chấm (vừa nộp, hoặc nộp lại sau khi đã chấm) · graded đã chấm, chưa trả · returned đã trả
+const resubmitted = s => hasGrade(s) && s.submitted_at && new Date(s.submitted_at) > new Date(s.graded_at);
+const gradeState = s => !s ? "none" : resubmitted(s) ? "wait" : hasGrade(s) ? (s.returned_at ? "returned" : "graded") : s.status === "submitted" ? "wait" : "doing";
 // điểm theo câu: "1,5; 2; 2; 3; 1,5" → [1.5, 2, 2, 3, 1.5]; hiện số kiểu Việt (dấu phẩy)
 const parseQ = s => String(s || "").replace(/,/g, ".").split(/[;|/\s]+/).filter(Boolean).map(Number);
 const vn = n => String(+(+n).toFixed(2)).replace(".", ",");
-const Q_OPTS = (max, cur) => Array.from({ length: Math.round(max * 4) + 1 }, (_, i) => i / 4).map(v => `<option value="${v}"${v === cur ? " selected" : ""}>${vn(v)}</option>`).join("");
 const qDetail = (a, s) => a && a.grading === "questions" && s && s.scores && Array.isArray(s.scores.q) ? s.scores.q : null;
-const SCORE_OPTS = (max, cur) => Array.from({ length: max*2 + 1 }, (_, i) => i/2).map(v => `<option${v === cur ? " selected" : ""}>${v}</option>`).join("");
-function bulkBar(as){
-  const d = PG.d, groups = [...new Set(d.members.map(m => m.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
-  const n = PG.sel.size, b = PG.bulk || (PG.bulk = { aid: null, task: 4, optim: 3, code: 3, q: null, rating: "D", comment: "", overwrite: false, ret: false });
-  if (!as.some(a => a.id === b.aid)) b.aid = as[as.length - 1].id;
-  const map = new Map(d.subs.map(s => [subKey(s.assignment_id, s.email), s])), picked = [...PG.sel].map(e => map.get(subKey(b.aid, e)));
-  const nSub = d.members.filter(m => { const s = map.get(subKey(b.aid, m.email)); return s && s.status === "submitted"; }).length;
-  const aName = a => a.title || lessonTitle(a.lesson_id), cur = as.find(a => a.id === b.aid);
-  const have = picked.filter(Boolean), none = picked.length - have.length, done = have.filter(hasGrade).length;
-  const score = cur.grading === "score", qs = cur.grading === "questions" ? (cur.q_max || []) : null, total = b.task + b.optim + b.code;
-  if (qs && (!b.q || b.q.length !== qs.length)) b.q = qs.slice();
-  return `<div class="pgpick"><span class="muted">Chọn:</span><button type="button" class="btn ghost sm pick-sub" data-pickg="__sub" title="Học sinh đã nộp bài: ${esc(aName(cur))}"${nSub ? "" : " disabled"}>Đã nộp (${nSub})</button>${as.length > 1 ? `<select class="pick-a" aria-label="Bài để chọn và chấm">${as.map(a => `<option value="${a.id}"${a.id === b.aid ? " selected" : ""}>${esc(aName(a))}</option>`).join("")}</select>` : ""}<button type="button" class="btn ghost sm" data-pickg="*">Tất cả</button>${groups.map(g => `<button type="button" class="btn ghost sm" data-pickg="${esc(g)}">Nhóm ${esc(g)}</button>`).join("")}${n ? `<button type="button" class="btn ghost sm" data-pickg="">Bỏ chọn (${n})</button>` : ""}</div>`
-    + (n ? `<form class="card bulk" id="pgBulk"><div class="bulk-h"><b>Chấm chung ${n} học sinh</b><span class="muted">${esc(aName(cur))} · ${score ? "điểm số /10" : qs ? "điểm theo câu /10" : "xếp loại"}</span></div>
-      <div class="bulk-sc">${qs ? qs.map((m, i) => `<label>Câu ${i + 1} (0–${vn(m)})<select name="q${i}">${Q_OPTS(m, b.q[i])}</select></label>`).join("") + `<b class="bulk-total">${vn(b.q.reduce((x, y) => x + y, 0))}/10</b>` : score ? `<label>Hoàn thành nhiệm vụ (0–4)<select name="task">${SCORE_OPTS(4, b.task)}</select></label><label>Tối ưu quãng đường & thời gian (0–3)<select name="optim">${SCORE_OPTS(3, b.optim)}</select></label><label>Chất lượng code (0–3)<select name="code">${SCORE_OPTS(3, b.code)}</select></label><b class="bulk-total">${total}/10</b>` : `<label>Xếp loại<select name="rating">${RATE_OPTS(b.rating)}</select></label>`}</div>
-      <input name="comment" maxlength="4000" placeholder="Nhận xét chung (tuỳ chọn)" value="${esc(b.comment)}">
-      <div class="bulk-f"><label class="check"><input type="checkbox" name="ret"${b.ret ? " checked" : ""}> Trả bài luôn (học sinh thấy kết quả)</label>${done ? `<label class="check"><input type="checkbox" name="overwrite"${b.overwrite ? " checked" : ""}> Ghi đè ${done} bài đã chấm</label>` : ""}
-      <span class="grow"></span>${none ? `<small class="muted">${none} em chưa mở bài: bỏ qua</small>` : ""}<button class="btn primary"${have.length ? "" : " disabled"}>Chấm ${have.length - (b.overwrite ? 0 : done)} bài</button></div></form>` : "");
+const critOf = a => { const c = DATA.lessons.find(l => "c-" + l.id === a.lesson_id); return c ? c.criteria : LESSONS.some(l => l.id === a.lesson_id) ? builtinView(a.lesson_id).criteria : null; };
+const suggest = (a, s) => autoGrade(s, critOf(a), a.grading, a.q_max);
+const suggestBody = (a, g) => a.grading === "rating" ? { rating: g.rating } : { scores: g.scores };
+const resBadge = (rating, total, cls = "") => rating ? `<b class="res rt-${rating} ${cls}">${RATE[rating]}</b>` : `<b class="res ${total < 5 ? "rt-C" : ""} ${cls}">${vn(total)}<small>/10</small></b>`;
+const clock = t => { const x = new Date(t), hm = x.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }); return x.toDateString() === new Date().toDateString() ? hm : hm + " " + x.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }); };
+function whyTxt(a, s, g){
+  const st = s.auto_stats || {}, w = [];
+  if (!s.runs_count && !st.ok) return "chưa chạy ô code nào";
+  if (critOf(a)) w.push(s.completed ? "đạt tiêu chí sa bàn" : s.best && s.best.reached ? "tới đích, chưa đủ tiêu chí" : "chưa tới đích");
+  if (st.total) w.push(`${st.ok}/${st.total} ô code chạy được`);
+  if (s.cells_err) w.push(`${s.cells_err} ô lỗi`);
+  if (a.grading === "questions") w.push(g.byQuestion ? g.scores.q.map((v, i) => `C${i + 1} ${vn(v)}`).join(" · ") : "không tách được từng câu, chia theo tỉ lệ ô chạy được");
+  if (a.grading === "score") w.push(`${vn(g.scores.task)} + ${vn(g.scores.optim)} + ${vn(g.scores.code)}`);
+  return w.join(" · ");
 }
-PG.pick = (emails, on) => { for (const e of emails) on ? PG.sel.add(e) : PG.sel.delete(e); renderProgress(); };
-$("#progressTable").addEventListener("change", e => {
-  const t = e.target;
-  if (t.id === "pgAll") return PG.pick(PG.d.members.map(m => m.email), t.checked);
-  if (t.dataset.pick) return PG.pick([t.dataset.pick], t.checked);
-  if (t.classList.contains("pick-a")){ PG.bulk.aid = +t.value; if (PG.one) PG.one = t.value; return renderProgress(); }
-  const f = t.closest("#pgBulk"); if (!f) return;
-  const b = PG.bulk; if (f.elements.q0) b.q = b.q.map((_, i) => +f.elements["q" + i].value); if (f.elements.task){ b.task = +f.elements.task.value; b.optim = +f.elements.optim.value; b.code = +f.elements.code.value; } if (f.elements.rating) b.rating = f.elements.rating.value;
-  b.ret = f.elements.ret.checked; b.overwrite = !!(f.elements.overwrite && f.elements.overwrite.checked); b.comment = f.elements.comment.value;
-  renderProgress();
-});
-$("#progressTable").addEventListener("input", e => { if (e.target.name === "comment" && PG.bulk) PG.bulk.comment = e.target.value; });
-$("#progressTable").addEventListener("click", e => {
-  const g = e.target.closest("[data-pickg]"); if (!g) return;
-  const k = g.dataset.pickg;
-  if (!k){ PG.sel.clear(); return renderProgress(); }
-  const map = new Map(PG.d.subs.map(s => [subKey(s.assignment_id, s.email), s])), aid = PG.bulk && PG.bulk.aid;
-  const ok = m => k === "*" ? true : k === "__sub" ? (s => s && s.status === "submitted")(map.get(subKey(aid, m.email))) : m.group === k;
-  PG.sel.clear(); PG.pick(PG.d.members.filter(ok).map(m => m.email), true);
-});
-const f0 = b => { const a = PG.d.assignments.find(x => x.id === b.aid); return a && a.grading === "questions" ? { q: b.q } : { task: b.task, optim: b.optim, code: b.code }; };
-$("#progressTable").addEventListener("submit", async e => {
-  if (e.target.id !== "pgBulk") return; e.preventDefault();
-  const b = PG.bulk, map = new Map(PG.d.subs.map(s => [subKey(s.assignment_id, s.email), s]));
-  const ids = [...PG.sel].map(x => map.get(subKey(b.aid, x))).filter(Boolean).map(s => s.id);
-  const btn = e.target.querySelector("button.primary"); btn.disabled = true;
+/* ---- chấm một bài: mỗi em một dòng, máy đề xuất → giáo viên duyệt hoặc chấm tay → trả ---- */
+function renderGrading(el, a){
+  const d = PG.d, map = subMap(), med = new Map([[a.id, median(d.subs.filter(s => s.assignment_id === a.id).map(s => s.active_seconds))]]);
+  const list = d.members.map((m, i) => { const s = map.get(subKey(a.id, m.email)); return { m, i, s, st: gradeState(s) }; });
+  const n = k => list.filter(x => k === "all" || (k === "todo" ? x.st === "none" || x.st === "doing" : x.st === k)).length;
+  const F = [["all", "Cả lớp"], ["todo", "Chưa nộp"], ["wait", "Chờ chấm"], ["graded", "Đã chấm, chưa trả"], ["returned", "Đã trả bài"]];
+  const auto = list.filter(x => x.st === "wait" && !hasGrade(x.s)).length, ret = list.filter(x => hasGrade(x.s) && !x.s.returned_at).length;
+  const top = `<div class="pgstats" role="group" aria-label="Lọc học sinh">${F.map(([k, t]) => `<button type="button" class="k-${k}" data-f="${k}" aria-pressed="${PG.filter === k}"><b>${n(k)}</b><span>${t}</span></button>`).join("")}</div>
+    <div class="pgacts"><span class="muted">${auto ? `Máy đã chấm thử ${auto} bài. Duyệt từng em hoặc tất cả, em nào cần thì chấm tay.` : ret ? "Đã chấm xong các bài đã nộp. Trả bài để học sinh thấy kết quả." : n("returned") && !n("wait") ? "Đã trả hết các bài đã chấm." : "Học sinh nộp bài là hiện ở đây ngay, không cần tải lại trang."}</span>
+      <button type="button" class="btn${auto ? " primary" : ""}" data-act="autoall"${auto ? "" : " disabled"}>✓ Duyệt tất cả (${auto})</button><button type="button" class="btn${!auto && ret ? " primary" : ""}" data-act="retall"${ret ? "" : " disabled"}>Trả tất cả (${ret})</button></div>`;
+  const head = `<tr><th class="stt">STT</th><th>Học sinh</th><th>Bài làm<small>${esc(aName(a))}${a.due_at ? " · hạn " + esc(fmtDate(a.due_at)) : ""}</small></th><th>Máy đề xuất</th><th>Điểm của giáo viên</th><th>Trả bài</th></tr>`;
+  const rows = [];
+  for (const { m, i, s, st } of list){
+    const editing = PG.edit && s && PG.edit.sid === s.id;
+    if (!editing && PG.filter !== "all" && !(PG.filter === "todo" ? st === "none" || st === "doing" : st === PG.filter)) continue;
+    const g = s && (s.status === "submitted" || s.auto_stats) ? suggest(a, s) : null, late = s && isLate(a, s);
+    const pill = { none: ["none", "Chưa mở bài"], doing: ["doing", "Đang làm"] }[st] || ["sub" + (late ? " late" : ""), s.status === "submitted" ? `${resubmitted(s) ? "Nộp lại" : "Đã nộp"} ${clock(s.submitted_at)}${late ? " · muộn" : ""}` : "Đang làm"];
+    const work = `<span class="pill ${pill[0]}">${pill[1]}</span>` + (s ? `${s.completed ? '<span class="pill star">★ Đạt tiêu chí</span>' : ""}<small>${s.runs_count} lần chạy · ${Math.round(s.active_seconds/60)} phút${s.cells_total ? ` · <span class="pcc${s.cells_ok < s.cells_total || s.cells_err ? " part" : ""}">${s.cells_ok}/${s.cells_total} ô</span>` : ""}${s.photos ? ` · ${s.photos} ảnh` : ""}${s.robot_verified ? " · robot thật ✓" : ""} · <a href="/?review=${s.id}" target="_blank" rel="noopener">Xem bài ↗</a></small>` : "");
+    const canAuto = st === "wait";
+    rows.push([m.email, `s-${st}${editing ? " editing" : ""}${s && PG.fresh.has(s.id) && Date.now() - PG.fresh.get(s.id) < 5000 ? " fresh" : ""}`,
+      `<td class="stt">${i + 1}</td><td><b>${esc(m.name || m.email)}</b><small>${esc([m.group, m.email].filter(Boolean).join(" · "))}${m.joined ? "" : " · chưa đăng nhập"}</small>${flagHtml(studentFlags(m, [a], map, med))}</td>
+      <td class="work">${work}</td>
+      <td class="sug">${g && s.status === "submitted" ? `<div class="line">${resBadge(a.grading === "rating" ? g.rating : null, g.total, "soft")}${canAuto ? `<button type="button" class="btn sm" data-act="auto" data-sid="${s.id}">✓ Duyệt</button>` : ""}</div><small>${esc(whyTxt(a, s, g))}</small>` : `<span class="muted">${st === "none" ? "—" : "chờ em nộp"}</span>`}</td>
+      <td class="mine">${s ? `<div class="line">${hasGrade(s) ? resBadge(s.rating, s.total) : ""}<button type="button" class="btn ghost sm" data-act="edit" data-sid="${s.id}" aria-expanded="${!!editing}">${hasGrade(s) ? "Sửa" : "Chấm tay"}</button></div>${hasGrade(s) ? `<small>${resubmitted(s) ? "chấm trước khi em nộp lại" : s.auto ? "duyệt máy đề xuất" : "chấm tay"}${esc(gradeTip(a, s))}${s.comment ? " · có nhận xét" : ""}</small>` : ""}` : `<span class="muted">—</span>`}</td>
+      <td class="give">${hasGrade(s) ? s.returned_at ? `<span class="pill ret">✓ Đã trả ${clock(s.returned_at)}</span>` : `<button type="button" class="btn sm" data-act="ret" data-sid="${s.id}">Trả bài</button>` : `<span class="muted">—</span>`}</td>`]);
+    if (editing) rows.push(["edit" + s.id, "editrow", editForm(a, s, m, g)]);
+  }
+  if (!rows.length) rows.push(["__none", "", `<td colspan="6"><div class="empty">Không có em nào ở mục “${F.find(f => f[0] === PG.filter)[1]}”.</div></td>`]);
+  patchTable(el, "tbl prog one", head, rows, top, `<p class="a-hint">Máy đề xuất dựa vào kết quả chạy thật (tiêu chí sa bàn, số ô code chạy được, thời gian), không đọc hiểu ý tưởng trong code. Học sinh chỉ thấy kết quả sau khi thầy/cô trả bài.</p>`);
+}
+const opts = (max, step, cur) => Array.from({ length: Math.round(max/step) + 1 }, (_, i) => i*step).map(v => `<option value="${v}"${v === cur ? " selected" : ""}>${vn(v)}</option>`).join("");
+// HTML của ô chấm tay chỉ phụ thuộc lúc mở (PG.edit.html), nên cập nhật trực tiếp không xoá những gì đang nhập
+function editForm(a, s, m, g){
+  if (PG.edit.html) return PG.edit.html;
+  g = g || suggest(a, s); const cur = hasGrade(s) ? s : { rating: g.rating, scores: g.scores };
+  const f = a.grading === "questions" ? (a.q_max || []).map((mx, i) => `<label>Câu ${i + 1} (0–${vn(mx)})<select name="q${i}">${opts(+mx, 0.25, (cur.scores.q || [])[i] ?? 0)}</select></label>`).join("")
+    : a.grading === "score" ? [["task", "Hoàn thành nhiệm vụ", 4], ["optim", "Tối ưu đường đi, thời gian", 3], ["code", "Chất lượng code", 3]].map(([k, t, mx]) => `<label>${t} (0–${mx})<select name="${k}">${opts(mx, 0.5, cur.scores[k] ?? 0)}</select></label>`).join("")
+    : `<div class="rates" role="radiogroup" aria-label="Xếp loại">${Object.entries(RATE).map(([k, v]) => `<label class="rt-${k}"><input type="radio" name="rating" value="${k}"${k === cur.rating ? " checked" : ""}>${v}</label>`).join("")}</div>`;
+  return PG.edit.html = `<td colspan="6"><form class="gform" data-sid="${s.id}" data-aid="${a.id}"><b>Chấm tay: ${esc(m.name || m.email)}</b><div class="gf">${f}${a.grading === "rating" ? "" : `<b class="gtotal"></b>`}</div>
+    <textarea name="comment" rows="2" maxlength="4000" placeholder="Nhận xét cho em (tuỳ chọn)">${esc(s.comment || "")}</textarea>
+    <div class="actions"><a class="muted" href="/?review=${s.id}" target="_blank" rel="noopener">Xem code của em ↗</a><span class="grow"></span><button type="button" class="btn ghost" data-act="cancel">Huỷ</button><button class="btn" name="go" value="save">Lưu điểm</button><button class="btn primary" name="go" value="ret">Lưu và trả bài</button></div></form></td>`;
+}
+const formScores = f => { const v = k => +f.elements[k].value; return f.elements.q0 ? { q: [...f.querySelectorAll("select[name^=q]")].map(x => +x.value) } : f.elements.task ? { task: v("task"), optim: v("optim"), code: v("code") } : null; };
+function formTotal(f){ const t = f && f.querySelector(".gtotal"), s = t && formScores(f); if (s) t.textContent = vn((s.q || Object.values(s)).reduce((x, y) => x + y, 0)) + "/10"; }
+
+$("#pgWeek").addEventListener("change", e => { PG.week = e.target.value; PG.edit = null; renderProgress(); });
+const pickOne = id => { PG.one = id; PG.chosen = true; PG.filter = "all"; PG.edit = null; renderProgress(); };
+$("#pgOne").addEventListener("change", e => { e.target.blur(); pickOne(e.target.value); });
+$("#progressTable").addEventListener("change", e => formTotal(e.target.closest(".gform")));
+// Lấy ngay bài vừa đổi thay vì chờ nhịp kế
+const pgNow = async () => { clearTimeout(PG.timer); while (PG.busy) await new Promise(r => setTimeout(r, 40)); clearTimeout(PG.timer); return pgPoll(); };
+$("#progressTable").addEventListener("click", async e => {
+  const one = e.target.closest("[data-one]"); if (one) return pickOne(one.dataset.one);
+  const fb = e.target.closest("[data-f]"); if (fb){ PG.filter = fb.dataset.f; return renderProgress(); }
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const act = b.dataset.act, sid = +b.dataset.sid, a = PG.d.assignments.find(x => String(x.id) === PG.one), s = PG.d.subs.find(x => x.id === sid);
+  if (act === "cancel"){ PG.edit = null; return renderProgress(); }
+  if (act === "edit"){ PG.edit = PG.edit && PG.edit.sid === sid ? null : { sid }; renderProgress(); const f = $("#progressTable .gform"); if (f){ formTotal(f); (f.querySelector("input:checked") || f.querySelector("select,input")).focus({ preventScroll: true }); f.scrollIntoView({ block: "nearest" }); } return; }
+  const post = (ep, body) => api("/api/class?a=" + ep, { method: "POST", body: JSON.stringify(body) });
+  if (act === "retall" && !confirm("Trả tất cả bài đã chấm của bài này? Học sinh sẽ thấy kết quả và nhận xét.")) return;
+  b.disabled = true;
   try {
-    const j = await api("/api/class?a=grade_many", { method: "POST", body: JSON.stringify({ assignment: b.aid, submissions: ids, scores: f0(b), rating: b.rating, comment: b.comment, overwrite: b.overwrite, return: b.ret }) });
-    toast(`Đã chấm ${j.graded} bài: ${j.rating ? RATE[j.rating] : j.total + "/10"}` + (j.kept ? ` · giữ nguyên ${j.kept} bài đã chấm` : "") + (j.returned ? ` · đã trả ${j.returned} bài` : ""));
-    PG.sel.clear(); b.comment = ""; await loadProgress();
-  } catch (x){ toast(x.message); btn.disabled = false; }
+    if (act === "auto"){ const g = suggest(a, s); await post("grade", Object.assign({ submission: sid, auto: true, comment: s.comment || "" }, suggestBody(a, g))); }
+    else if (act === "ret"){ await post("return", { submission: sid }); toast("Đã trả bài"); }
+    else if (act === "autoall"){
+      const items = PG.d.subs.filter(x => x.assignment_id === a.id && gradeState(x) === "wait" && !hasGrade(x) && PG.d.members.some(m => m.email === x.email)).map(x => Object.assign({ submission: x.id }, suggestBody(a, suggest(a, x))));
+      const j = await post("grade_auto", { assignment: a.id, items }); toast(`Đã duyệt ${j.graded} bài. Kiểm tra lại rồi bấm Trả tất cả.`);
+    }
+    else if (act === "retall"){ const j = await post("return", { assignment: a.id }); toast(`Đã trả bài cho ${j.returned} học sinh`); }
+    await pgNow();
+  } catch (x){ toast(x.message); }
+  b.disabled = false;
 });
-$("#pgRefresh").onclick = () => loadProgress();
+$("#progressTable").addEventListener("submit", async e => {
+  const f = e.target.closest(".gform"); if (!f) return; e.preventDefault();
+  const ret = e.submitter && e.submitter.value === "ret", sc = formScores(f), body = { submission: +f.dataset.sid, comment: f.elements.comment.value, return: ret };
+  if (sc) body.scores = sc; else body.rating = f.elements.rating.value;
+  f.querySelectorAll("button").forEach(x => x.disabled = true);
+  try { const j = await api("/api/class?a=grade", { method: "POST", body: JSON.stringify(body) }); toast(`Đã lưu: ${j.rating ? RATE[j.rating] : vn(j.total) + "/10"}${ret ? " · đã trả bài" : ""}`); PG.edit = null; renderProgress(); await pgNow(); }
+  catch (x){ toast(x.message); f.querySelectorAll("button").forEach(x => x.disabled = false); }
+});
 $("#pgCsv").onclick = () => {
   const d = PG.d; if (!d) return;
   const as = d.assignments.filter(a => !PG.week || (a.week_label || "—") === PG.week), map = new Map(d.subs.map(s => [subKey(s.assignment_id, s.email), s]));

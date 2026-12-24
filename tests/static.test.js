@@ -78,3 +78,13 @@ test("bài được giao cập nhật: chỉ chèn đoạn ô mới, ô học si
   assert.deepEqual(JSON.parse(JSON.stringify(u.cells)).map(c => c[1]), ["a", B[1], "d", "e", "Tổng kết\n- ý 1"]);
   assert.equal(m([A, B, ["code", "của em"]], [A, B, D]).added, 1);          // em thêm ô code, bài thêm ô ghi chú: khác loại → vẫn thêm
 });
+
+test("autoGrade: máy đề xuất theo tiêu chí sa bàn, tỉ lệ ô chạy được, từng câu; chưa chạy gì thì 0", () => {
+  const { autoGrade: g } = vm.runInNewContext(read("lessons.js") + "\n;({ autoGrade })", {}), st = (ok, total, q = {}) => ({ ok, total, code: 3, q });
+  const crit = { goal: "green", maxTime: null, maxCollisions: 0, stayInside: false, refTime: null, refDistance: null };
+  assert.equal(g({ runs_count: 3, auto_stats: st(3, 3) }, null, "rating").rating, "T"); assert.equal(g({ runs_count: 3, auto_stats: st(1, 3) }, null, "rating").rating, "C");
+  assert.equal(g({ runs_count: 0, auto_stats: st(0, 3) }, null, "score").total, 0); assert.equal(g({ runs_count: 0, auto_stats: null }, crit, "rating").rating, "C");
+  assert.equal(g({ runs_count: 2, completed: true, auto_stats: st(5, 9) }, crit, "score").total, 10); assert.ok(g({ runs_count: 2, completed: false, auto_stats: st(9, 9) }, crit, "score").total < 8);
+  assert.deepEqual([...g({ runs_count: 1, auto_stats: st(2, 4, { 1: [1, 1], 2: [1, 3] }) }, null, "questions", [4, 6]).scores.q], [4, 2]);
+  assert.deepEqual([...g({ runs_count: 1, auto_stats: st(1, 2) }, null, "questions", [5, 5]).scores.q], [2.5, 2.5]);
+});

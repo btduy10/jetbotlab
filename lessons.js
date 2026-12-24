@@ -140,3 +140,26 @@ function mergeNewCells(saved, fresh){
   put(-1); saved.forEach((c, i) => { cells.push(c); from.push(i); put(i); });
   return { cells, from, added };
 }
+
+/* ---------- máy đề xuất điểm: trang Tiến độ (teacher.js) và trang xem bài (student.js) dùng chung ----------
+   s: bài làm (completed, best, runs_count, auto_stats = { ok, total, code, q: { "1": [chạy được, tổng] } }); cr: tiêu chí sa bàn của bài (nếu có).
+   Dựa trên kết quả chạy thật, không đọc hiểu code: giáo viên duyệt lại. */
+function autoGrade(s, cr, grading, qMax){
+  const st = s.auto_stats || { ok: 0, total: 0, code: 0, q: {} }, b = s.best, half = v => Math.round(v*2)/2;
+  const crit = !!cr && ["goal", "maxTime", "maxCollisions"].some(k => cr[k] !== null && cr[k] !== undefined && cr[k] !== "") || !!(cr && cr.stayInside);
+  const idle = !st.ok && !s.runs_count, frac = st.total ? st.ok/st.total : 0;
+  if (grading === "questions"){
+    const mx = (qMax || []).map(Number), q = st.q || {}, all = mx.length > 0 && mx.every((_, i) => q[i + 1]);   // tìm đủ "Câu 1…n" trong bài thì chấm từng câu, không thì chia theo tỉ lệ chung
+    const sc = mx.map((m, i) => Math.floor(m*(all ? q[i + 1][0]/q[i + 1][1] : frac)*4)/4);
+    return { scores: { q: sc }, total: Math.round(sc.reduce((a, x) => a + x, 0)*100)/100, byQuestion: all };
+  }
+  const task = idle ? 0 : crit ? (s.completed ? 4 : b && b.reached ? 3 : s.runs_count > 0 ? 2 : 1) : half(4*frac);
+  let optim = half(task*3/4);
+  if (!idle && cr && b && (cr.refTime || cr.refDistance)){
+    const t = b.reachT !== null && b.reachT !== undefined ? b.reachT : b.time, rs = [];
+    if (cr.refTime) rs.push(cr.refTime/Math.max(0.1, t)); if (cr.refDistance) rs.push(cr.refDistance/Math.max(0.01, b.dist));
+    optim = half(3*Math.min(1, rs.reduce((x, y) => x + y, 0)/rs.length));
+  }
+  const scores = { task, optim, code: idle ? 0 : half((st.code || 0)*(crit ? 1 : frac)) }, total = scores.task + scores.optim + scores.code;
+  return { scores, total, rating: total >= 8.5 ? "T" : total >= 6.5 ? "K" : total >= 4.5 ? "D" : "C" };
+}
