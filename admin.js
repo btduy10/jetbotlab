@@ -152,8 +152,8 @@ function renderLessons(){
   const el = $("#lessonList");
   el.innerHTML = lessonRows().map(({ key, l, b }) => `<div class="row${l.hidden ? " off" : ""}" data-k="${esc(key)}">
     <div class="order"><button data-a="up" title="Lên" aria-label="Lên">↑</button><button data-a="down" title="Xuống" aria-label="Xuống">↓</button></div>
-    <div><b>${esc(l.title)}${b ? '<span class="badge">bài mẫu</span>' : ""}${b && builtinEdited(b) ? '<span class="badge edited">đã sửa</span>' : ""}${l.hidden ? '<span class="badge">đang ẩn</span>' : ""}</b><div class="a-meta">${l.kind === "challenge" ? "Thử thách" : "Bài học"} · cấp ${l.level || 1}${l.criteria ? " · có tiêu chí" : ""} · ${esc(l.tag || "—")} · ${esc(mapLabel(l.map))} · ${l.cells.length} ô · mã <code>${esc(b || l.id)}</code></div></div>
-    <div class="acts"><button data-a="edit">Sửa</button><a href="/?lesson=${encodeURIComponent(key)}" target="_blank" rel="noopener">Xem ↗</a><button data-a="hide">${l.hidden ? "Hiện" : "Ẩn"}</button>${b
+    <div><b><a class="open" href="/?lesson=${encodeURIComponent(key)}" target="_blank" rel="noopener" title="Mở bài trong thẻ mới">${esc(l.title)}</a>${b ? '<span class="badge">bài mẫu</span>' : ""}${b && builtinEdited(b) ? '<span class="badge edited">đã sửa</span>' : ""}${l.hidden ? '<span class="badge">đang ẩn</span>' : ""}</b><div class="a-meta">${esc([...new Set([l.kind === "challenge" ? "Thử thách" : "Bài học", l.tag, ...mapLabel(l.map).split(" · ")].filter(Boolean))].join(" · "))} · cấp ${l.level || 1}${l.criteria ? " · có tiêu chí" : ""} · ${l.cells.length} ô · mã <code>${esc(b || l.id)}</code></div></div>
+    <div class="acts"><button data-a="edit">Sửa</button><button data-a="hide">${l.hidden ? "Hiện" : "Ẩn"}</button>${b
       ? (DATA.builtin[b] ? `<button data-a="reset" title="Bỏ mọi chỉnh sửa, dùng lại nội dung gốc">Khôi phục gốc</button>` : "")
       : `<button data-a="del" class="danger">Xoá</button>`}</div></div>`).join("");
 }
@@ -331,8 +331,8 @@ function renderMaps(){
   if (!DATA.maps.length){ el.innerHTML = '<div class="empty">Chưa có sa bàn tự tạo. Bấm <b>+ Thêm sa bàn</b>, tải ảnh mặt sa bàn và nhập kích thước thật.</div>'; return; }
   el.innerHTML = DATA.maps.map((m, i) => `<div class="row" data-i="${i}">
     ${m.image ? `<img class="thumb" alt="" src="${esc(m.image)}">` : '<div class="thumb"></div>'}
-    <div><b>${esc(m.name)}</b><div class="a-meta">${Math.round(m.w*100)} × ${Math.round(m.h*100)} cm · ${m.boxes.length} vật cản · ${m.zones.length} ô màu · vạch ${m.line.mode === "color" ? "màu " + esc(m.line.color) : "tối"} · mã <code>${esc(m.id)}</code></div></div>
-    <div class="acts"><button data-a="edit">Sửa</button><a href="/?map=c-${encodeURIComponent(m.id)}" target="_blank" rel="noopener">Xem ↗</a><button data-a="del" class="danger">Xoá</button></div></div>`).join("");
+    <div><b><a class="open" href="/?map=c-${encodeURIComponent(m.id)}" target="_blank" rel="noopener" title="Mở sa bàn trong thẻ mới">${esc(m.name)}</a></b><div class="a-meta">${Math.round(m.w*100)} × ${Math.round(m.h*100)} cm · ${m.boxes.length} vật cản · ${m.zones.length} ô màu · vạch ${m.line.mode === "color" ? "màu " + esc(m.line.color) : "tối"} · mã <code>${esc(m.id)}</code></div></div>
+    <div class="acts"><button data-a="edit">Sửa</button><button data-a="del" class="danger">Xoá</button></div></div>`).join("");
 }
 $("#mapList").addEventListener("click", async e => {
   const b = e.target.closest("button[data-a]"); if (!b) return;

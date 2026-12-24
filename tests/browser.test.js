@@ -654,6 +654,15 @@ test("trang Giáo viên gọn: đầu lớp một dòng + menu, danh sách trư�
   assert.ok(await page.isVisible("#clsCode")); assert.ok(await page.isHidden("#clsBox"));
   await page.click("#clsInvite"); assert.ok(await page.isVisible("#jcCopyLink")); assert.equal(await page.getAttribute("#clsInvite", "aria-expanded"), "true");
   await page.keyboard.press("Escape"); assert.ok(await page.isHidden("#clsBox"));
+  // thẻ lớp: không còn nút "Mở lớp", bấm vùng trống của thẻ cũng mở; Đổi tên ngay trên thẻ không mở lớp
+  await page.click("#clsBack"); const card = `#classList .row[data-id="${cid}"]`; await page.waitForTimeout(500); assert.doesNotMatch(await page.textContent(card), /Mở lớp/);
+  page.once("dialog", d => d.accept("Lop Gon 2")); await page.click(card + " [data-a=rename]"); await page.waitForFunction(s => /Lop Gon 2/.test(document.querySelector(s)?.textContent || ""), card); assert.ok(await page.isHidden("#vClass"));
+  const near = await page.evaluate(s => { const r = q => document.querySelector(s + q).getBoundingClientRect(); return r(" .acts").left - r(" .a-meta").left; }, card); assert.ok(near < 40, "nút nằm sát nội dung thẻ");
+  const bx = await page.locator(card).boundingBox(); await page.mouse.click(bx.x + bx.width - 12, bx.y + 40); await page.waitForSelector("#clsInvite"); assert.equal(await page.textContent("#clsName"), "Lop Gon 2");
+  // bấm tên bài đã giao: sang thẳng tab Tiến độ của đúng bài đó
+  await page.click('#clsTabs [data-sub="assign"]'); await page.click("#assignList .row .open"); await page.waitForFunction(() => PG.d && TC.sub === "progress"); assert.equal(await page.evaluate(() => PG.one), await page.evaluate(() => String(PG.d.assignments.find(a => a.title === "Bai A").id))); await page.click('#clsTabs [data-sub="members"]');
+  // bài học: tên là link mở bài, không còn nút Xem
+  assert.ok(await page.evaluate(() => { renderLessons(); const r = document.querySelector("#lessonList .row"); return /lesson=/.test(r.querySelector("a.open").href) && !/Xem/.test(r.textContent); }));
   await page.click("#clsMore"); assert.ok(await page.isVisible("#clsRename")); await page.click("h1#clsName"); assert.ok(await page.isHidden("#clsRename"));
   // Giao bài: đã có bài → danh sách trước, form ẩn; bấm + Giao bài mới mới mở, chưa gõ gì thì không báo đỏ
   await page.evaluate(() => [...document.querySelectorAll(".subtabs button")].find(b => /Giao bài/.test(b.textContent)).click()); await page.waitForSelector("#assignList .row");

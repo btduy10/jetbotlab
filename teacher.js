@@ -19,10 +19,10 @@ async function loadClasses(){
   const el = $("#classList");
   try {
     TC.classes = (await api("/api/class?a=classes")).classes;
-    el.innerHTML = TC.classes.length ? TC.classes.map(c => `<div class="row${c.archived ? " off" : ""}" data-id="${c.id}"><div></div>
-      <div><b>${esc(c.name)}${c.archived ? '<span class="badge">đã lưu trữ</span>' : ""}<span class="badge code">${esc(c.join_code || "")}</span></b>
+    el.innerHTML = TC.classes.length ? TC.classes.map(c => `<div class="row${c.archived ? " off" : ""}" data-id="${c.id}">
+      <div><b><button type="button" class="open" data-a="open">${esc(c.name)}</button>${c.archived ? '<span class="badge">đã lưu trữ</span>' : ""}<span class="badge code">${esc(c.join_code || "")}</span></b>
       <div class="a-meta">${c.members} học sinh · ${c.assignments} bài được giao${ME_USER.role === "admin" && !c.mine ? " · GV " + esc(c.teacher_email) : ""}${(c.teachers || []).length ? " · GV dạy: " + esc(c.teachers.join(", ")) : ""}${ME_USER.role !== "admin" && !c.mine ? " · được admin phân công" : ""}${c.note ? " · " + esc(c.note) : ""}</div></div>
-      <div class="acts"><button data-a="open">Mở lớp</button></div></div>`).join("") : '<div class="empty">Chưa có lớp nào. Nhập tên lớp ở trên để tạo.</div>';
+      <div class="acts"><button data-a="rename">Đổi tên</button><button data-a="archive">${c.archived ? "Bỏ lưu trữ" : "Lưu trữ"}</button>${canDelClass(c) ? '<button data-a="del" class="danger">Xoá</button>' : ""}</div></div>`).join("") : '<div class="empty">Chưa có lớp nào. Nhập tên lớp ở trên để tạo.</div>';
     if (!TC.classes.length) openForm("fClass");
   } catch (e){ el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
@@ -31,14 +31,33 @@ $("#fClass").addEventListener("submit", async e => {
   try { const j = await api("/api/class?a=classes", { method: "POST", body: JSON.stringify({ name: f.elements.name.value, note: f.elements.note.value }) }); f.reset(); openForm("fClass", false); toast("Đã tạo lớp"); await loadClasses(); openClass(j.id); }
   catch (x){ toast(x.message); }
 });
-$("#classList").addEventListener("click", e => { const b = e.target.closest("button[data-a=open]"); if (b) openClass(+b.closest(".row").dataset.id); });
+// cả thẻ lớp bấm được (nút tên phủ kín thẻ bằng CSS); các nút Đổi tên / Lưu trữ / Xoá nằm trên lớp phủ
+$("#classList").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-a]"); if (!b) return;
+  const c = TC.classes.find(x => x.id === +b.closest(".row").dataset.id), a = b.dataset.a; if (!c) return;
+  if (a === "open") return openClass(c.id);
+  if (await (a === "rename" ? renameClass : a === "archive" ? archiveClass : deleteClass)(c)) loadClasses();
+});
+const canDelClass = c => ME_USER.role === "admin" || c.mine;   // giáo viên được phân công không xoá lớp
+const saveClass = (c, ch) => api("/api/class?a=class_edit", { method: "POST", body: JSON.stringify({ id: c.id, name: c.name, note: c.note, archived: c.archived, ...ch }) });
+async function renameClass(c){
+  const name = (prompt("Tên lớp mới", c.name) || "").trim(); if (!name || name === c.name) return false;
+  try { await saveClass(c, { name }); c.name = name; toast("Đã đổi tên"); return true; } catch (x){ toast(x.message); return false; }
+}
+async function archiveClass(c){
+  try { await saveClass(c, { archived: !c.archived }); c.archived = !c.archived; toast(c.archived ? "Đã lưu trữ lớp" : "Đã bỏ lưu trữ"); return true; } catch (x){ toast(x.message); return false; }
+}
+async function deleteClass(c){
+  if (!confirm(`Xoá lớp "${c.name}" (mã ${c.join_code || "—"} · ${c.members} học sinh · ${c.assignments} bài được giao)?\nToàn bộ danh sách học sinh, bài được giao, bài làm và điểm của lớp sẽ bị xoá vĩnh viễn.`)) return false;
+  try { await api("/api/class?a=classes&id=" + c.id, { method: "DELETE" }); toast("Đã xoá lớp"); return true; } catch (x){ toast(x.message); return false; }
+}
 
 /* ---------- một lớp ---------- */
 async function openClass(id){
   if (!TC.classes.length) TC.classes = (await api("/api/class?a=classes")).classes;
   TC.cls = TC.classes.find(c => c.id === id); if (!TC.cls) return toast("Không có lớp này");
   $("#clsName").textContent = $("#clsNav").textContent = TC.cls.name; $("#clsArchive").textContent = TC.cls.archived ? "Bỏ lưu trữ" : "Lưu trữ lớp";
-  $("#clsDelete").hidden = ME_USER.role !== "admin" && !TC.cls.mine;   // giáo viên được phân công không xoá lớp
+  $("#clsDelete").hidden = !canDelClass(TC.cls);
   show("vClass"); renderClsBox(); subTab(TC.sub);
 }
 /* ---------- mã lớp + lưu ảnh trên Google Drive ---------- */
@@ -74,17 +93,9 @@ function subTab(s){
 }
 $("#clsTabs").addEventListener("click", e => { const b = e.target.closest("button[data-sub]"); if (b) subTab(b.dataset.sub); });
 $("#clsBack").onclick = () => { show("vClasses"); loadClasses(); };
-$("#clsArchive").onclick = async () => {
-  const c = TC.cls; try { await api("/api/class?a=class_edit", { method: "POST", body: JSON.stringify({ id: c.id, name: c.name, note: c.note, archived: !c.archived }) }); c.archived = !c.archived; toast(c.archived ? "Đã lưu trữ lớp" : "Đã bỏ lưu trữ"); openClass(c.id); } catch (x){ toast(x.message); }
-};
-$("#clsRename").onclick = async () => {
-  const c = TC.cls, name = prompt("Tên lớp mới", c.name); if (!name || name === c.name) return;
-  try { await api("/api/class?a=class_edit", { method: "POST", body: JSON.stringify({ id: c.id, name, note: c.note, archived: c.archived }) }); c.name = name; $("#clsName").textContent = $("#clsNav").textContent = name; toast("Đã đổi tên"); } catch (x){ toast(x.message); }
-};
-$("#clsDelete").onclick = async () => {
-  const c = TC.cls; if (!confirm(`Xoá lớp "${c.name}"? Toàn bộ danh sách học sinh, bài được giao, bài làm và điểm của lớp sẽ bị xoá vĩnh viễn.`)) return;
-  try { await api("/api/class?a=classes&id=" + c.id, { method: "DELETE" }); toast("Đã xoá lớp"); TC.classes = []; show("vClasses"); loadClasses(); } catch (x){ toast(x.message); }
-};
+$("#clsArchive").onclick = async () => { if (await archiveClass(TC.cls)) openClass(TC.cls.id); };
+$("#clsRename").onclick = async () => { if (await renameClass(TC.cls)) $("#clsName").textContent = $("#clsNav").textContent = TC.cls.name; };
+$("#clsDelete").onclick = async () => { if (await deleteClass(TC.cls)){ TC.classes = []; show("vClasses"); loadClasses(); } };
 
 /* ---------- học sinh ---------- */
 async function loadMembers(){
@@ -390,7 +401,7 @@ async function loadAssignments(){
     if (!list.length){ el.innerHTML = '<div class="empty">Chưa giao bài nào.</div>'; openForm("fAssign"); return; }
     const weeks = [...new Set(list.map(a => a.week_label || "Không ghi tuần"))];
     el.innerHTML = weeks.map(w => `<h3 class="wk">${esc(w)}</h3>` + list.filter(a => (a.week_label || "Không ghi tuần") === w).map(a => `<div class="row" data-id="${a.id}"><div></div>
-      <div><b>${esc(a.title || lessonTitle(a.lesson_id))}</b><div class="a-meta">${a.period_label ? esc(a.period_label) + " · " : ""}${esc(lessonTitle(a.lesson_id))} · ${a.grading === "score" ? "điểm số /10" : a.grading === "questions" ? `điểm theo câu (${(a.q_max || []).map(vn).join(" + ")})` : "xếp loại"}${a.open_at ? " · mở " + fmtDate(a.open_at) : ""}${a.due_at ? " · hạn " + fmtDate(a.due_at) : ""} · ${a.submitted} đã nộp · ${a.completed} hoàn thành · ${a.graded} đã chấm${a.graded ? ` (${a.returned} đã trả)` : ""}${a.need_photo ? " · cần nộp ảnh" : ""}</div>${a.instructions ? `<div class="a-meta instr">${esc(a.instructions)}</div>` : ""}</div>
+      <div><b><button type="button" class="open" data-a="open" title="Xem tiến độ và chấm bài này">${esc(a.title || lessonTitle(a.lesson_id))}</button></b><div class="a-meta">${a.period_label ? esc(a.period_label) + " · " : ""}${esc(lessonTitle(a.lesson_id))} · ${a.grading === "score" ? "điểm số /10" : a.grading === "questions" ? `điểm theo câu (${(a.q_max || []).map(vn).join(" + ")})` : "xếp loại"}${a.open_at ? " · mở " + fmtDate(a.open_at) : ""}${a.due_at ? " · hạn " + fmtDate(a.due_at) : ""} · ${a.submitted} đã nộp · ${a.completed} hoàn thành · ${a.graded} đã chấm${a.graded ? ` (${a.returned} đã trả)` : ""}${a.need_photo ? " · cần nộp ảnh" : ""}</div>${a.instructions ? `<div class="a-meta instr">${esc(a.instructions)}</div>` : ""}</div>
       <div class="acts">${a.graded > a.returned ? `<button data-a="return" class="primary">Trả bài (${a.graded - a.returned})</button>` : ""}<button data-a="link">Chép link</button><button data-a="grades" title="Chép bảng Họ tên · Email · Điểm · Nhận xét để dán vào Google Sheets">Chép điểm</button><button data-a="del" class="danger">Xoá</button></div></div>`).join("")).join("");
   } catch (e){ el.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
@@ -439,6 +450,7 @@ $("#fAssign").addEventListener("submit", async e => {
 $("#assignList").addEventListener("click", async e => {
   const b = e.target.closest("button[data-a]"); if (!b) return;
   const id = +b.closest(".row").dataset.id;
+  if (b.dataset.a === "open"){ Object.assign(PG, { cls: TC.cls.id, d: PG.cls === TC.cls.id ? PG.d : null, week: "", one: String(id), chosen: true, filter: "all", edit: null }); subTab("progress"); return; }
   if (b.dataset.a === "return"){
     if (!confirm("Trả bài cho các em đã được chấm? Sau khi trả, học sinh sẽ thấy kết quả và nhận xét.")) return;
     try { const j = await api("/api/class?a=return", { method: "POST", body: JSON.stringify({ assignment: id }) }); toast(`Đã trả bài cho ${j.returned} học sinh`); loadAssignments(); } catch (x){ toast(x.message); }
