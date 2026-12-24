@@ -274,6 +274,19 @@ label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:
 .tbl.prog.one td.work{min-width:200px}
 .tbl.prog.one td.sug{min-width:200px;max-width:270px}
 .tbl.prog.one td.sug small{white-space:normal}
+.tbl.prog.one td.sug .pill{margin-top:6px;white-space:normal}
+.pill.look{background:color-mix(in srgb, var(--hl) 22%, var(--panel));color:var(--hl-ink)}
+.pill.aiok{background:color-mix(in srgb, var(--ok) 14%, var(--panel));color:var(--ok)}
+.tbl.prog.one td.sug details{margin-top:6px;font-size:13.5px}
+.tbl.prog.one td.sug summary{cursor:pointer;color:var(--accent-ink);font-weight:600;padding:4px 0}
+.tbl.prog.one td.sug details p{margin:4px 0 8px;line-height:1.45}
+.aidlg{width:min(640px, 92vw);border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--panel);color:var(--fg)}
+.aidlg::backdrop{background:rgb(16 24 40 / .45)}
+.aidlg h2{margin:0;font-size:18px}
+.aidlg form{display:grid;gap:10px}
+.aidlg p{margin:0}
+.aidlg textarea{width:100%;box-sizing:border-box;resize:vertical;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}
+.aidlg .actions{display:flex;justify-content:flex-end;gap:8px}
 .tbl.prog.one td.work a{color:var(--accent-ink);font-weight:600}
 .tbl.prog.one tr.s-none td{color:var(--muted)}
 .tbl.prog.one tr.s-wait td.stt{box-shadow:inset 3px 0 0 var(--hl)}

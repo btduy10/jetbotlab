@@ -286,8 +286,8 @@ const numTxt = v => LANG === "vi" ? String(v).replace(".", ",") : String(v);
 const qTxt = a => a.grading === "questions" && a.scores && Array.isArray(a.scores.q) ? " (" + a.scores.q.map((v, i) => t("asQ").replace("{n}", i + 1) + " " + numTxt(v)).join(" · ") + ")" : "";
 const RV = { id: +new URLSearchParams(location.search).get("review") || null, d: null };
 const keyT = m => m && (m.reachT !== null && m.reachT !== undefined ? m.reachT : m.time);
-// Điểm máy đề xuất: cùng công thức với trang Tiến độ (autoGrade trong lessons.js)
-const rvSuggest = d => { const s = d.submission; return autoGrade(s, CUR_LESSON && CUR_LESSON.criteria, s.grading, s.q_max); };
+// Điểm máy đề xuất: cùng công thức với trang Tiến độ (proposeGrade trong lessons.js)
+const rvSuggest = d => { const s = d.submission; return proposeGrade(s, CUR_LESSON && CUR_LESSON.criteria, s.grading, s.q_max); };
 function renderReview(){
   const el = $("#asBar"), d = RV.d; if (!d){ el.hidden = true; return; }
   const s = d.submission, g = d.grade, ag = rvSuggest(d), sug = ag.scores, b = s.best;
@@ -308,7 +308,8 @@ function renderReview(){
       + `<label>${esc(t("rvCode"))} (0–3) ${sel("code", cur.code)}<small>${esc(t("rvSug"))} ${sug.code}</small></label>`
       + `<b class="total" id="rvTotal"></b>`
       : `<label>${esc(t("rvRating"))} <select data-k="rating">${["T", "K", "D", "C"].map(r => `<option value="${r}"${r === curR ? " selected" : ""}>${esc(t("rate" + r))}</option>`).join("")}</select><small>${esc(t("rvSug"))} ${esc(t("rate" + sugR))}</small></label>`) + `</div>`
-    + `<textarea id="rvComment" rows="2" placeholder="${attr(t("rvCommentPh"))}">${esc(g ? g.comment : "")}</textarea>`
+    + `<textarea id="rvComment" rows="2" placeholder="${attr(t("rvCommentPh"))}">${esc(g ? g.comment : ag.comment || "")}</textarea>`
+    + (ag.ai ? `<details class="runs"><summary>AI · ${ag.ai.map(x => esc(x.name + " " + numTxt(x.total))).join(" · ")}</summary><ul>${ag.ai.map(x => `<li><b>${esc(x.name)}:</b> ${esc(x.reason)}</li>`).join("")}</ul></details>` : "")
     + `<label class="vf"><input type="checkbox" id="rvVerified"${s.robot_verified ? " checked" : ""}> ${esc(t("rvVerified"))}</label>`
     + `<span class="grow"></span><span class="saved" id="rvMsg">${g ? esc(t("rvGraded").replace("{t}", fmtWhen(g.graded_at))) + " · " + esc(g.returned_at ? t("rvReturned").replace("{t}", fmtWhen(g.returned_at)) : t("rvNotReturned")) : ""}</span>`
     + `<button class="go" id="rvSave">${esc(t("rvSave"))}</button><button id="rvReturn"${g ? "" : " disabled"}>${esc(t("rvReturn"))}</button>`

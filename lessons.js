@@ -143,7 +143,7 @@ function mergeNewCells(saved, fresh){
 
 /* ---------- máy đề xuất điểm: trang Tiến độ (teacher.js) và trang xem bài (student.js) dùng chung ----------
    s: bài làm (completed, best, runs_count, auto_stats = { ok, total, code, q: { "1": [chạy được, tổng] } }); cr: tiêu chí sa bàn của bài (nếu có).
-   Dựa trên kết quả chạy thật, không đọc hiểu code: giáo viên duyệt lại. */
+   Dựa trên kết quả chạy thật, không đọc hiểu code (phần đó do AI, proposeGrade bên dưới): giáo viên duyệt lại. */
 function autoGrade(s, cr, grading, qMax){
   const st = s.auto_stats || { ok: 0, total: 0, code: 0, q: {} }, b = s.best, half = v => Math.round(v*2)/2;
   const crit = !!cr && ["goal", "maxTime", "maxCollisions"].some(k => cr[k] !== null && cr[k] !== undefined && cr[k] !== "") || !!(cr && cr.stayInside);
@@ -161,5 +161,22 @@ function autoGrade(s, cr, grading, qMax){
     optim = half(3*Math.min(1, rs.reduce((x, y) => x + y, 0)/rs.length));
   }
   const scores = { task, optim, code: idle ? 0 : half((st.code || 0)*(crit ? 1 : frac)) }, total = scores.task + scores.optim + scores.code;
-  return { scores, total, rating: total >= 8.5 ? "T" : total >= 6.5 ? "K" : total >= 4.5 ? "D" : "C" };
+  return { scores, total, rating: rateOf(total), crit };
+}
+const rateOf = total => total >= 8.5 ? "T" : total >= 6.5 ? "K" : total >= 4.5 ? "D" : "C";
+/* Điểm đề xuất khi hai AI đã chấm (s.ai, xem api/_ai.js): trung bình hai AI. Bài có tiêu chí sa bàn thì điểm nhiệm vụ và tối ưu vẫn lấy số đo thật,
+   AI chỉ chấm chất lượng code. warn = lý do cần giáo viên xem kỹ (không được duyệt hàng loạt). Chưa có AI thì trả về điểm của autoGrade. */
+function proposeGrade(s, cr, grading, qMax){
+  const base = autoGrade(s, cr, grading, qMax), by = s.ai && Array.isArray(s.ai.by) ? s.ai.by : [];
+  const items = grading === "questions" ? (qMax || []).map((m, i) => ["q" + (i + 1), +m, 4]) : [["task", 4, 2], ["optim", 3, 2], ["code", 3, 2]];
+  if (!by.length || !by.every(b => b.sc && items.every(([k]) => Number.isFinite(b.sc[k])))) return base;
+  const meas = k => base.crit && k !== "code", get = (b, k) => meas(k) ? base.scores[k] : b.sc[k];
+  const avg = items.map(([k, , st]) => Math.round(by.reduce((a, b) => a + get(b, k), 0)/by.length*st)/st), total = Math.round(avg.reduce((a, x) => a + x, 0)*100)/100;
+  const each = by.map(b => ({ name: b.name, total: Math.round(items.reduce((a, [k]) => a + get(b, k), 0)*100)/100, reason: b.reason })), warn = [];
+  if (by.length < 2) warn.push(s.ai.more ? "mới có một AI chấm" : "chỉ một AI chấm được");
+  else if (Math.abs(each[0].total - each[1].total) >= 1.5 || items.some(([k, m]) => Math.abs(get(by[0], k) - get(by[1], k)) >= Math.max(0.5, m/2))) warn.push("hai AI chấm lệch nhau");
+  if (by.some(b => b.inject)) warn.push("bài có câu xin điểm / ra lệnh cho AI");
+  if (s.ai.cut) warn.push("bài dài, AI chỉ đọc một phần");
+  const out = { total, ai: each, warn, comment: (by.find(b => b.comment) || {}).comment || "", byQuestion: true, crit: base.crit };
+  return grading === "questions" ? Object.assign(out, { scores: { q: avg } }) : Object.assign(out, { scores: { task: avg[0], optim: avg[1], code: avg[2] }, rating: rateOf(total) });
 }

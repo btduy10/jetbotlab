@@ -58,6 +58,7 @@ Vercel tự thêm biến `DATABASE_URL`.
 | `ADMIN_EMAILS` | Gmail của admin, nhiều email cách nhau dấu phẩy (được quyền xem thư mục Drive của mọi giáo viên) |
 | `TOKEN_ENC_KEY` | chuỗi ngẫu nhiên ≥ 16 ký tự khác `AUTH_SECRET` (mã hoá token Google Drive của giáo viên) |
 | `DATABASE_URL` | Vercel tự thêm ở bước 2 |
+| `GROQ_API_KEY` | tuỳ chọn, bật nút **AI chấm**: tạo khoá miễn phí tại console.groq.com → API Keys (`GROQ_MODEL_A`, `GROQ_MODEL_B` để đổi mô hình khi Groq ngừng bản cũ) |
 
 Tạo chuỗi ngẫu nhiên (PowerShell): `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLower()`
 
@@ -82,7 +83,7 @@ của trường đó. Mỗi trường có CSDL, admin và Drive giáo viên riê
 6. Học sinh làm bài, bấm **📷 Thêm ảnh** (chụp bằng điện thoại được, ảnh tự thu nhỏ, lưu vào Drive của giáo viên:
    `JetBot Lab – <giáo viên> / <lớp> / <bài>`), rồi **Nộp bài**.
 7. **Tiến độ & chấm bài**: tự cập nhật mỗi giây (`progress&since=`, chỉ gửi bài vừa đổi; lớp yên 1 phút thì 3 giây; tab ẩn thì dừng).
-   Chọn một bài → mỗi em một dòng: bài làm · **máy đề xuất** (`autoGrade` trong `lessons.js`, tính từ kết quả chạy, không gọi AI ngoài) →
+   Chọn một bài → mỗi em một dòng: bài làm · **máy đề xuất** (`autoGrade` trong `lessons.js`, tính từ kết quả chạy; bấm **AI chấm** thì hai AI đọc code và chấm độc lập, `proposeGrade`, lệch nhau thì báo “Cần xem kỹ”) →
    **Duyệt** hoặc **Chấm tay** → **Trả bài** từng em / tất cả (học sinh chỉ thấy điểm sau khi trả). "Tất cả các bài" là bảng tổng quan
    học sinh × bài, có cờ *Cần hỗ trợ* / *Có thể nâng cấp độ*, tải CSV. "Xem bài" mở code và ảnh của em **trong lab ảo** để chạy lại và chấm.
    Trả cả lớp: tab *Giao bài* → **Trả bài (N)**. **Chép điểm** để dán vào Google Sheets / sổ điểm của trường.

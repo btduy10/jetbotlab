@@ -6,7 +6,7 @@ Object.assign(process.env, {
   JBL_DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), "jbl-test-")), JBL_PGLITE: "memory://",
   JBL_DEV_LOGIN: "1", ADMIN_EMAILS: "admin@test.local", ADMIN_USERNAME: "admin", ADMIN_PASSWORD: "local-test-pass",
   AUTH_SECRET: "local-test-secret-0123456789", TOKEN_ENC_KEY: "local-test-enc-key-0123456789",
-  GOOGLE_CLIENT_ID: "local-fake.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "local-fake"
+  GOOGLE_CLIENT_ID: "local-fake.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "local-fake", GROQ_API_KEY: "gsk-test"
 });
 
 /* ---------- Google giả lập ---------- */
@@ -38,8 +38,18 @@ async function drive(u, opt){
   if (url.searchParams.get("alt") === "media") return new Response(MOCK.data[f.id], { headers: { "content-type": "image/jpeg" } });
   return jres({ id: f.id, trashed: false, name: f.name, parents: f.parents, size: String(f.size || 0), mimeType: f.mime || "", webViewLink: "https://drive.google.com/file/d/" + f.id + "/view" });
 }
+// Groq giả lập: MOCK.groq(body) → { o: câu trả lời } | { status, headers, error }; mặc định cho 75% điểm tối đa
+MOCK.groqLog = [];
+function groq(opt){
+  const b = JSON.parse(opt.body); MOCK.groqLog.push(b);
+  const r = MOCK.groq ? MOCK.groq(b) : {};
+  if (r.status) return new Response(JSON.stringify({ error: { message: r.error || "" } }), { status: r.status, headers: r.headers || {} });
+  const o = {}; for (const k of b.response_format.json_schema.schema.required) o[k] = k === "inject" ? false : k === "reason" ? "Căn cứ thử" : k === "comment" ? "Em làm tốt" : 3;
+  return jres({ choices: [{ message: { content: JSON.stringify(Object.assign(o, r.o)) } }] });
+}
 global.fetch = async (u, opt = {}) => {
   u = String(u);
+  if (u === "https://api.groq.com/openai/v1/chat/completions") return groq(opt);
   if (u === "https://oauth2.googleapis.com/token"){
     const p = new URLSearchParams(opt.body);
     if (p.get("grant_type") !== "authorization_code") return String(p.get("refresh_token")).startsWith("rt-") ? jres({ access_token: "at" }) : jres({ error: "invalid_grant" }, 400);

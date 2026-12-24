@@ -105,6 +105,12 @@
     <div class="subpane" data-sub="progress" hidden>
       <div class="pgbar"><select id="pgWeek" aria-label="Lọc theo tuần"></select><select id="pgOne" aria-label="Xem một bài"></select><span class="grow"></span><span class="pglive" id="pgLive" role="status" title="Bảng tự cập nhật mỗi giây">Trực tiếp</span><button class="btn ghost" id="pgCsv">Tải CSV</button></div>
       <div id="progressTable"></div>
+      <dialog class="aidlg" id="aiDlg" aria-labelledby="aiDlgT"><form method="dialog" id="aiForm">
+        <h2 id="aiDlgT">Tiêu chí cho AI</h2><p class="muted" id="aiDlgFor"></p>
+        <label for="aiGuide">Đáp án mẫu, ý cần có và cách cho điểm. Học sinh không thấy phần này.</label>
+        <textarea id="aiGuide" rows="10" maxlength="2500" placeholder="Ví dụ: Câu 1: dùng vòng lặp for 4 lần, mỗi lần tiến rồi rẽ 90°. Không dùng vòng lặp: tối đa nửa số điểm."></textarea>
+        <div class="actions"><button class="btn ghost" value="cancel" formnovalidate>Huỷ</button><button class="btn primary" value="save">Lưu tiêu chí</button></div>
+      </form></dialog>
     </div>
     <div class="subpane" data-sub="files" hidden>
       <div class="gcbox drivebox" id="filesDrive"></div>

@@ -25,7 +25,7 @@ async function ownClass(u, classId, owner){
   return rows[0];
 }
 async function ownAssignment(u, id){
-  const rows = await q("SELECT id, class_id, grading, q_max FROM assignments WHERE id = $1", [id]);
+  const rows = await q("SELECT id, class_id, lesson_id, title, grading, q_max FROM assignments WHERE id = $1", [id]);
   if (!rows.length) throw new HttpError(404, "Không có bài được giao này");
   await ownClass(u, N(rows[0].class_id)); return rows[0];
 }
@@ -255,9 +255,12 @@ ACTIONS.assignments = {
   }
 };
 ACTIONS.assignment_edit = { POST: async (req, res) => {
-  const u = await needTeacher(req), b = await readJsonBody(req, 16384), id = intId(b.id); await ownAssignment(u, id);
+  const u = await needTeacher(req), b = await readJsonBody(req, 16384), id = intId(b.id), old = await ownAssignment(u, id);
   await q(`UPDATE assignments SET lesson_id = $2, title = $3, week_label = $4, period_label = $5, open_at = $6, due_at = $7, instructions = $8, need_photo = $9, grading = $10, q_max = $11
     WHERE id = $1`, [id, ...assignmentFields(b)]);
+  // đổi bài học hoặc kiểu chấm: điểm AI đề xuất trước đó không còn đúng thang
+  const now = await ownAssignment(u, id), key = a => JSON.stringify([a.lesson_id, a.grading, a.q_max]);
+  if (key(old) !== key(now)) await q("UPDATE submissions SET ai = NULL, ai_at = now() WHERE assignment_id = $1 AND ai IS NOT NULL", [id]);
   send(res, 200, { ok: true });
 } };
 
@@ -305,6 +308,7 @@ async function upsertSubmission(u, id, notebook, submit, ran){
   const r = await q(`INSERT INTO submissions (assignment_id, user_id, notebook, status, submitted_at, last_at, cell_runs)
       VALUES ($1, $2, $3, CASE WHEN $4 THEN 'submitted' ELSE 'started' END, CASE WHEN $4 THEN now() END, now(), $5)
     ON CONFLICT (assignment_id, user_id) DO UPDATE SET notebook = EXCLUDED.notebook, last_at = now(), cell_runs = COALESCE(EXCLUDED.cell_runs, submissions.cell_runs), auto_stats = NULL,
+      ai = CASE WHEN submissions.notebook IS DISTINCT FROM EXCLUDED.notebook OR submissions.cell_runs IS DISTINCT FROM COALESCE(EXCLUDED.cell_runs, submissions.cell_runs) THEN NULL ELSE submissions.ai END,
       status = CASE WHEN $4 THEN 'submitted' ELSE submissions.status END,
       submitted_at = CASE WHEN $4 THEN now() ELSE submissions.submitted_at END
     RETURNING id, status, submitted_at`, [id, u.id, JSON.stringify(nb), !!submit, runs && JSON.stringify(runs)]);
@@ -388,20 +392,20 @@ ACTIONS.progress = { GET: async (req, res) => {
   if (from && isNaN(from)) throw new HttpError(400, "Mốc thời gian không hợp lệ");
   const meta = (await q(`SELECT now() AS now,
       (SELECT md5(COALESCE(string_agg(concat_ws('|', email, name, group_name, user_id), ',' ORDER BY email), '')) FROM class_members WHERE class_id = $1) AS m,
-      (SELECT md5(COALESCE(string_agg(concat_ws('|', id, lesson_id, title, week_label, period_label, due_at, grading, q_max), ',' ORDER BY id), '')) FROM assignments WHERE class_id = $1) AS a`, [id]))[0];
+      (SELECT md5(COALESCE(string_agg(concat_ws('|', id, lesson_id, title, week_label, period_label, due_at, grading, q_max, ai_guide), ',' ORDER BY id), '')) FROM assignments WHERE class_id = $1) AS a`, [id]))[0];
   const out = { now: new Date(meta.now).toISOString(), sig: meta.m + meta.a };
-  const changed = from ? `AND (s.last_at >= $2 OR g.graded_at >= $2 OR g.returned_at >= $2 OR EXISTS (SELECT 1 FROM attachments t WHERE t.submission_id = s.id AND t.created_at >= $2))` : "";
+  const changed = from ? `AND (s.last_at >= $2 OR s.ai_at >= $2 OR g.graded_at >= $2 OR g.returned_at >= $2 OR EXISTS (SELECT 1 FROM attachments t WHERE t.submission_id = s.id AND t.created_at >= $2))` : "";
   const args = from ? [id, new Date(from.getTime() - 3000).toISOString()] : [id];   // lùi 3 giây: không sót giao dịch vừa ghi xong
   const read = () => q(`SELECT s.id, s.assignment_id, m.email, s.status, s.completed, s.runs_count, s.active_seconds, s.best, s.robot_verified,
       s.first_at, s.last_at, s.submitted_at, g.total, g.rating, g.scores, g.comment, g.graded_at, g.auto, g.returned_at, s.cell_runs->'ok' AS cells_ok, s.cell_runs->'err' AS cells_err, s.cell_runs->'total' AS cells_total,
-      s.auto_stats, (s.auto_stats IS NULL AND s.notebook IS NOT NULL) AS stale, (SELECT count(*) FROM attachments t WHERE t.submission_id = s.id) AS photos
+      s.auto_stats, s.ai, (s.auto_stats IS NULL AND s.notebook IS NOT NULL) AS stale, (SELECT count(*) FROM attachments t WHERE t.submission_id = s.id) AS photos
     FROM submissions s JOIN assignments a ON a.id = s.assignment_id JOIN class_members m ON m.class_id = a.class_id AND m.user_id = s.user_id
     LEFT JOIN grades g ON g.submission_id = s.id WHERE a.class_id = $1 ${changed}`, args);
   let subs = await read();
   if (subs.some(s => s.stale)){ await fillStats("a.class_id", id); subs = await read(); }
   out.subs = subs.map(({ stale, ...s }) => ({ ...s, id: N(s.id), assignment_id: N(s.assignment_id), runs_count: N(s.runs_count), active_seconds: N(s.active_seconds), total: N(s.total), photos: N(s.photos), cells_ok: N(s.cells_ok), cells_err: N(s.cells_err), cells_total: N(s.cells_total) }));
   if (from) return send(res, 200, out);
-  out.assignments = (await q(`SELECT id, lesson_id, title, week_label, period_label, open_at, due_at, need_photo, grading, q_max FROM assignments
+  out.assignments = (await q(`SELECT id, lesson_id, title, week_label, period_label, open_at, due_at, need_photo, grading, q_max, ai_guide FROM assignments
     WHERE class_id = $1 ORDER BY week_label, period_label, created_at`, [id])).map(r => ({ ...r, id: N(r.id) }));
   out.members = (await q(`SELECT m.email, m.name, m.group_name, m.user_id, u.name AS account_name FROM class_members m
     LEFT JOIN users u ON u.id = m.user_id WHERE m.class_id = $1 ORDER BY m.email`, [id]))
@@ -425,7 +429,7 @@ ACTIONS.review = { GET: async (req, res) => {
   send(res, 200, { submission: { id: sid, assignment_id: N(s.assignment_id), lesson_id: s.lesson_id, title: s.title, due_at: s.due_at, class_id: N(s.class_id),
     student: { email: s.email, name: s.member_name || s.account_name || "" }, notebook: s.notebook, status: s.status, completed: s.completed,
     runs_count: N(s.runs_count), active_seconds: N(s.active_seconds), best: s.best, submitted_at: s.submitted_at, first_at: s.first_at, last_at: s.last_at,
-    robot_verified: s.robot_verified, need_photo: s.need_photo, grading: s.grading, q_max: s.q_max, cell_runs: s.cell_runs, auto_stats: s.auto_stats, attachments: await listAttachments(sid) }, runs, grade: g[0] ? { ...g[0], total: N(g[0].total) } : null });
+    robot_verified: s.robot_verified, need_photo: s.need_photo, grading: s.grading, q_max: s.q_max, cell_runs: s.cell_runs, auto_stats: s.auto_stats, ai: s.ai, attachments: await listAttachments(sid) }, runs, grade: g[0] ? { ...g[0], total: N(g[0].total) } : null });
 } };
 // Bài kiểm tra: 3 tiêu chí 4 + 3 + 3 (bước 0.5), cộng thẳng ra điểm /10.
 const SCORE_MAX = { task: 4, optim: 3, code: 3 }, SCORE_NAME = { task: "Hoàn thành nhiệm vụ", optim: "Tối ưu", code: "Chất lượng code" };
@@ -459,14 +463,35 @@ ACTIONS.grade = { POST: async (req, res) => {
 } };
 // Duyệt điểm máy đề xuất cho nhiều em một bài, mỗi em một điểm: { assignment, items: [{ submission, scores | rating }] }. Không đụng bài đã chấm.
 ACTIONS.grade_auto = { POST: async (req, res) => {
-  const u = await needTeacher(req), b = await readJsonBody(req, 262144), aid = intId(b.assignment), A = await ownAssignment(u, aid);
-  const items = new Map((Array.isArray(b.items) ? b.items : []).slice(0, 500).map(x => [intId(x && x.submission), cleanGrade(A.grading, x, A.q_max)]));
+  const u = await needTeacher(req), b = await readJsonBody(req, 1048576), aid = intId(b.assignment), A = await ownAssignment(u, aid);
+  const items = new Map((Array.isArray(b.items) ? b.items : []).slice(0, 500).map(x => [intId(x && x.submission), { ...cleanGrade(A.grading, x, A.q_max), comment: str(x.comment, 1000) }]));
   if (!items.size) throw new HttpError(400, "Không có bài nào để duyệt");
   const rows = await q(`SELECT s.id, (g.submission_id IS NOT NULL) AS graded FROM submissions s LEFT JOIN grades g ON g.submission_id = s.id
     WHERE s.assignment_id = $1 AND s.id = ANY($2::bigint[])`, [aid, [...items.keys()]]);
   if (rows.length !== items.size) throw new HttpError(400, "Có bài làm không thuộc bài được giao này");
-  const todo = rows.filter(r => !r.graded); for (const r of todo) await saveGrade(N(r.id), items.get(N(r.id)), "", u.id, true);
+  const todo = rows.filter(r => !r.graded); for (const r of todo){ const g = items.get(N(r.id)); await saveGrade(N(r.id), g, g.comment, u.id, true); }
   send(res, 200, { ok: true, graded: todo.length, kept: rows.length - todo.length });
+} };
+
+// ---------- AI chấm thử: chỉ đề xuất, giáo viên duyệt mới thành điểm ----------
+// { submission, lesson: ô của đề gốc, force } → { ai, wait, day }. Mỗi lượt một bài; wait > 0: hết hạn mức phút, gọi lại sau wait giây.
+ACTIONS.ai_grade = { POST: async (req, res) => {
+  const u = await needTeacher(req), b = await readJsonBody(req, 700000), sid = intId(b.submission), s = await ownSubmission(u, sid);
+  if (s.status !== "submitted" || !Array.isArray(s.notebook) || !s.notebook.length) throw new HttpError(400, "Em này chưa nộp bài");
+  const x = (await q(`SELECT md5(concat(s.notebook::text, s.cell_runs::text)) AS m, a.ai_guide FROM submissions s JOIN assignments a ON a.id = s.assignment_id WHERE s.id = $1`, [sid]))[0];
+  const names = (await q(`SELECT m.name, u.name AS account FROM class_members m LEFT JOIN users u ON u.id = m.user_id WHERE m.class_id = $1`, [N(s.class_id)])).flatMap(r => [r.name, r.account]).filter(Boolean);
+  const A = require("./_ai"), prev = b.force !== true && s.ai && s.ai.more ? s.ai : null;
+  const r = await A.gradeWithAi({ notebook: s.notebook, cell_runs: s.cell_runs, lesson: b.lesson, names, grading: s.grading, qMax: s.q_max, title: s.title || s.lesson_id, guide: x.ai_guide, metrics: A.metricsText(s) }, prev);
+  // em nộp lại, hoặc thầy cô đổi tiêu chí trong lúc AI chấm: bỏ kết quả cũ
+  if (r.ai && !(await q(`UPDATE submissions s SET ai = $2, ai_at = now() FROM assignments a WHERE s.id = $1 AND a.id = s.assignment_id AND a.ai_guide = $4 AND md5(concat(s.notebook::text, s.cell_runs::text)) = $3 RETURNING s.id`, [sid, JSON.stringify(r.ai), x.m, x.ai_guide])).length) return send(res, 200, { ok: true, ai: null, wait: 1, day: false });
+  send(res, 200, { ok: true, ...r });
+} };
+ACTIONS.ai_guide = { POST: async (req, res) => {
+  const u = await needTeacher(req), b = await readJsonBody(req, 32768), id = intId(b.assignment); await ownAssignment(u, id);
+  const r = await q("UPDATE assignments SET ai_guide = $2 WHERE id = $1 AND ai_guide <> $2 RETURNING id", [id, str(b.guide, 2500)]);
+  // tiêu chí mới: các bài chưa chấm phải để AI chấm lại
+  if (r.length) await q("UPDATE submissions s SET ai = NULL, ai_at = now() WHERE s.assignment_id = $1 AND s.ai IS NOT NULL AND NOT EXISTS (SELECT 1 FROM grades g WHERE g.submission_id = s.id)", [id]);
+  send(res, 200, { ok: true, changed: r.length > 0 });
 } };
 
 // ---------- trả bài: học sinh chỉ thấy điểm + nhận xét sau khi giáo viên trả ----------

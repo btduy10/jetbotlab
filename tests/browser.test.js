@@ -642,6 +642,24 @@ test("tab Tiến độ trực tiếp: em nộp là hiện ngay, máy đề xuấ
   await page.click(".pgstats .k-wait"); assert.match(await page.textContent("#progressTable tbody"), /Không có em nào/);
   await hand(hs[1], "ok"); await page.waitForSelector(row(2) + ".s-wait", { timeout: 6000 }); assert.match(await page.textContent(row(2)), /Nộp lại/);   // nộp lại → quay về Chờ chấm
 });
+test("AI chấm trong tab Tiến độ: chấm lần lượt, hai AI lệch thì báo xem kỹ và không duyệt hàng loạt, nhận xét nháp theo điểm", async () => {
+  const gv = client(S.base), C = "/api/class?a="; await gv.login("gvai@test.local", "teacher");
+  const cid = (await gv.post(C + "classes", { name: "Lop AI" })).body.id, code = (await gv.get(C + "classes")).body.classes.find(c => c.id === cid).join_code;
+  const aid = (await gv.post(C + "assignments", { class: cid, lesson: "l5", title: "Bai AI", week: "1", period: "1", due_at: "2099-01-01T00:00:00Z", grading: "questions", q_max: [5, 5] })).body.id;
+  const hs = []; for (const k of [1, 2]){ const h = client(S.base); await h.login(`bai${k}@test.local`, "student"); await h.post(C + "join", { code }); await h.post(C + "submit", { assignment: aid, notebook: [["code", "bai = " + k]], ran: ["ok"] }); hs.push(h); }
+  S.MOCK.groq = b => { const two = /bai = 2/.test(b.messages[1].content), qwen = /qwen/.test(b.model); return { o: { q1: two && qwen ? 0 : 4, q2: 4, reason: "<b>lý do</b>", comment: "Em làm tốt, cần thêm chú thích" } }; };
+  await page.goto(S.base + "/admin"); await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvai@test.local", name: "gv", role: "teacher" }) })); await page.goto(S.base + "/admin?tab=classes"); await page.click(`#classList .row[data-id="${cid}"] button[data-a=open]`);
+  await page.click('#clsTabs [data-sub="progress"]'); await page.waitForSelector("#progressTable table.prog"); await page.selectOption("#pgOne", String(aid));
+  const row = k => `#progressTable tr[data-key="bai${k}@test.local"]`;
+  await page.click("[data-act=guide]"); await page.fill("#aiGuide", "Câu 1 cần vòng lặp"); await page.click("#aiForm [value=save]"); await page.waitForFunction(() => !document.querySelector("#aiDlg").open && /Tiêu chí cho AI ✓/.test(document.querySelector("[data-act=guide]").textContent));
+  assert.match(await page.textContent("[data-act=aiall]"), /AI chấm \(2\)/); await page.click("[data-act=aiall]");
+  await page.waitForSelector(row(1) + " .pill.aiok"); await page.waitForSelector(row(2) + " .pill.look"); await page.waitForSelector("[data-act=aiall]");
+  assert.match(await page.textContent(row(1) + " .sug"), /8\/10[\s\S]*GPT-OSS 8 · Qwen 8[\s\S]*Em làm tốt[\s\S]*<b>lý do<\/b>/); assert.match(await page.textContent(row(2) + " .sug"), /hai AI chấm lệch nhau/);
+  if (process.env.AI_SHOT){ await page.click(row(1) + " .sug summary"); await page.screenshot({ path: process.env.AI_SHOT }); }
+  assert.match(await page.textContent("[data-act=autoall]"), /\(1\)/); await page.click("[data-act=autoall]"); await page.waitForSelector(row(1) + ".s-graded"); assert.ok(await page.$(row(2) + ".s-wait"));
+  await gv.post(C + "return", { assignment: aid }); const m = (await hs[0].get(C + "my")).body.assignments[0]; assert.deepEqual([m.total, m.comment], [8, "Em làm tốt, cần thêm chú thích"]);
+  await page.click(row(2) + " [data-act=edit]"); assert.equal(await page.inputValue(".gform textarea"), "Em làm tốt, cần thêm chú thích"); S.MOCK.groq = null;
+});
 test("trang Giáo viên gọn: đầu lớp một dòng + menu, danh sách trước form, không báo lỗi khi vừa mở form, Tiết học chỉ hiện nút đúng lúc", async () => {
   await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvgon@test.local", name: "gv", role: "teacher" }) }));
   const cid = await page.evaluate(() => fetch("/api/class?a=classes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Lop Gon" }) }).then(r => r.json()).then(j => j.id));

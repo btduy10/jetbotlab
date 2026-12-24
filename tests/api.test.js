@@ -205,3 +205,43 @@ test("thứ tự: lớp 10T1, 10T2, 10T10, 10X, 10K rồi chữ khác; học sin
   assert.deepEqual((await g.get(C + "members&class=" + id)).body.members.map(m => m.email), want);
   assert.deepEqual((await g.get(C + "progress&class=" + id)).body.members.map(m => m.email), want);
 });
+
+test("AI chấm: hai mô hình chấm độc lập, che tên và email, chỉ giáo viên của lớp gọi được, học sinh không thấy", async () => {
+  const c = (await gv.post(C + "classes", { name: "10AI" })).body.id, jc = (await gv.get(C + "classes")).body.classes.find(x => x.id === c).join_code;
+  const hs = client(S.base); await hs.login("ai1@test.local", "student"); await hs.post(C + "join", { code: jc });
+  await gv.post(C + "members", { class: c, text: "ai1@test.local, Nguyễn Văn Đức" });
+  const a = (await gv.post(C + "assignments", { class: c, lesson: "l4", title: "Bài AI", week: "1", period: "1", due_at: "2099-01-01T00:00:00Z", grading: "questions", q_max: [4, 6] })).body.id;
+  const lesson = [["md", "## Câu 1. Đi thẳng"], ["code", "robot.stop()"]], nb = [...lesson, ["code", "# Họ và tên: ai do\n# NGUYEN VAN DUC lớp 10, duc@gmail.com, 0912345678\nrobot.forward(0.3)"]];
+  await hs.post(C + "save", { assignment: a, notebook: nb });
+  const sid = (await gv.get(C + "progress&class=" + c)).body.subs[0].id, ai = (who = gv, more = {}) => who.post(C + "ai_grade", { submission: sid, lesson, ...more });
+  assert.equal((await ai()).status, 400);   // chưa nộp
+  await hs.post(C + "submit", { assignment: a, notebook: nb, ran: ["", "ok", "ok"] });
+  assert.equal((await ai(gv2)).status, 403); assert.equal((await ai(hs)).status, 403);
+  assert.equal((await gv2.post(C + "ai_guide", { assignment: a, guide: "x" })).status, 403);
+  assert.equal((await gv.post(C + "ai_guide", { assignment: a, guide: "MẬT: câu 1 phải có forward" })).body.changed, true);
+  S.MOCK.groqLog.length = 0;
+  // Qwen hết hạn mức phút: giữ kết quả GPT-OSS, lần sau chỉ hỏi Qwen
+  S.MOCK.groq = b => /qwen/.test(b.model) ? { status: 429, headers: { "retry-after": "7" } } : { o: { q1: 9, q2: 5.1 } };
+  let r = (await ai()).body; assert.deepEqual([r.wait, r.day, r.ai.by.length, r.ai.more], [7, false, 1, true]);
+  S.MOCK.groq = () => ({ o: { q1: 1, q2: 5 } }); r = (await ai()).body;
+  assert.equal(S.MOCK.groqLog.length, 3); assert.deepEqual(r.ai.by.map(x => [x.k, x.sc]), [["gpt", { q1: 4, q2: 5 }], ["qwen", { q1: 1, q2: 5 }]]);   // điểm quá thang bị chặn ở tối đa
+  const sent = JSON.stringify(S.MOCK.groqLog); for (const bad of [/nguy[eễ]n v[aă]n/i, /gmail/, /0912345678/, /ai do/, /10AI/, /ai1@/]) assert.doesNotMatch(sent, bad);
+  assert.match(sent, /MẬT: câu 1/); assert.match(sent, /CODE MẪU, học sinh KHÔNG sửa/); assert.match(sent, /robot\.forward\(0\.3\)/);
+  for (const e of ["my", "sub&assignment=" + a]){ const t = JSON.stringify((await hs.get(C + e)).body); assert.doesNotMatch(t, /MẬT|Căn cứ thử|ai_guide|GPT-OSS/); }
+  const cur = async () => (await gv.get(C + "progress&class=" + c)).body.subs[0].ai;
+  assert.equal((await cur()).by.length, 2);
+  await hs.post(C + "save", { assignment: a, notebook: nb }); assert.ok(await cur());   // lưu lại y nguyên thì giữ
+  await hs.post(C + "save", { assignment: a, notebook: [...nb, ["code", "x = 1"]] }); assert.equal(await cur(), null);
+  S.MOCK.groq = () => ({ status: 429, headers: { "retry-after": "20" }, error: "Rate limit reached on requests per day (RPD)" }); r = (await ai()).body; assert.deepEqual([r.ai, r.day], [null, true]);
+  S.MOCK.groq = () => ({ status: 500 }); assert.equal((await ai()).status, 502);
+  S.MOCK.groq = () => ({ status: 401 }); assert.match((await ai()).body.error, /GROQ_API_KEY/);
+  const k = process.env.GROQ_API_KEY; process.env.GROQ_API_KEY = ""; assert.equal((await ai()).status, 400); process.env.GROQ_API_KEY = k; S.MOCK.groq = null;
+});
+
+test("AI chấm: bài rất dài được cắt gọn cho vừa hạn mức và báo lại", () => {
+  const { packNotebook, redact } = require("../api/_ai");
+  const p = packNotebook(Array.from({ length: 40 }, (_, i) => ["code", "x = " + i + "\n" + "y = 1\n".repeat(300)]), null, [["md", "a"]], []); assert.ok(p.cut && p.text.length < 8600, String(p.text.length));
+  assert.equal(packNotebook([["code", "x = 1"]], { list: ["err"] }, [], []).cut, false);
+  assert.equal(redact('print("Họ tên: ", ten)', ["An"], true), 'print("Họ tên: ", ten)');   // không phá câu lệnh của bài
+  assert.equal(redact("tran_thi-Bé làm", ["Trần Thị Bé"], true), "[HS] làm");
+});

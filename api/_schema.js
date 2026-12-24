@@ -164,5 +164,9 @@ module.exports = [
   // số liệu để máy đề xuất điểm (codeStats trong class.js), tính lại khi bài làm đổi: NULL = chưa tính
   `ALTER TABLE submissions ADD COLUMN IF NOT EXISTS auto_stats JSONB`,
   // giáo viên duyệt điểm máy đề xuất (true) hay tự chấm (false)
-  `ALTER TABLE grades ADD COLUMN IF NOT EXISTS auto BOOLEAN NOT NULL DEFAULT false`
+  `ALTER TABLE grades ADD COLUMN IF NOT EXISTS auto BOOLEAN NOT NULL DEFAULT false`,
+  // AI chấm thử (_ai.js): { by: [{ k, name, sc, reason, comment, inject }], cut, miss, more }; xoá khi bài làm đổi. ai_guide: tiêu chí / đáp án cho AI, học sinh không thấy
+  `ALTER TABLE submissions ADD COLUMN IF NOT EXISTS ai JSONB`,
+  `ALTER TABLE submissions ADD COLUMN IF NOT EXISTS ai_at TIMESTAMPTZ`,
+  `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS ai_guide TEXT NOT NULL DEFAULT ''`
 ];
