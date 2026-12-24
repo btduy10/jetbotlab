@@ -877,3 +877,19 @@ test("ảnh, đổi tên, xoá thư mục trong bảng Tệp còn đúng sau khi
   const r = await page.evaluate(async () => ({ l: PF._api.vfs_listdir("d").sort(), z: PF._api.vfs_exists("z.txt"), jpg: (await PF._fm.fileBytes("d/a.jpg")).length }));
   assert.deepEqual(r.l, ["a.jpg", "b.txt"]); assert.equal(r.z, false); assert.ok(r.jpg > 300);
 });
+
+test("thanh đầu trang học: tiếng Việt và tiếng Anh cùng số hàng, không tràn, nhãn Lớp đổi theo ngôn ngữ", async () => {
+  const p = await newPage(); await p.goto(S.base + "/"); await p.waitForFunction(() => typeof setLang === "function" || document.querySelector("#langSeg"));
+  await p.evaluate(() => { ACC.me = { role: "teacher", name: "Duy Bui Thanh", email: "a@test.local" }; AS.classes = [{ id: 1, name: "10X2" }]; renderUserBox(); const b = document.querySelector("#lessonName"); b.hidden = false; b.textContent = "Thử thách 1 · Khúc cua phải"; });
+  for (const w of [1917, 1600, 1536, 1421, 1366, 1280, 1100, 950]){
+    await p.setViewportSize({ width: w, height: 760 }); const m = {};
+    for (const L of ["vi", "en"]){
+      await p.click(`#langSeg [data-lang=${L}]`);
+      m[L] = await p.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(), h = r(".top"); return { h: Math.round(h.height), over: document.documentElement.scrollWidth > innerWidth || r("#langSeg").right > innerWidth, name: Math.round(r(".nbtext").width), cls: document.querySelector("#bMyClass span").textContent }; });
+    }
+    assert.equal(m.vi.h, m.en.h, w + " px: " + JSON.stringify(m)); assert.ok(!m.vi.over && !m.en.over, w + " px tràn"); assert.ok(m.vi.name > 90 && m.en.name > 90, w + " px: tên bài quá hẹp " + JSON.stringify(m));
+    if (w > 1200) assert.ok(m.vi.h < 75, w + " px phải một hàng: " + m.vi.h);
+    assert.deepEqual([m.vi.cls, m.en.cls], ["Lớp", "Class"]);
+  }
+  await p.close();
+});

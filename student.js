@@ -13,7 +13,7 @@ function renderUserBox(){
   const el = $("#userBox"), me = ACC.me;
   // học sinh đã vào lớp: hiện tên lớp (bấm mở Bài được giao); chưa vào lớp: nút Vào lớp
   const cls = me && AS.classes && AS.classes[0];
-  const joinBtn = cls ? `<button class="ubtn myclass" id="bMyClass" title="${attr(t("myClassT"))}"><span>${esc(t("myClass"))}</span><b>${esc(cls.name)}</b></button>`
+  const joinBtn = cls ? `<button class="ubtn myclass" id="bMyClass" data-i18n-title="myClassT" title="${attr(t("myClassT"))}"><span data-i18n="myClass">${esc(t("myClass"))}</span><b>${esc(cls.name)}</b></button>`
     : !me || me.role === "student" ? `<button class="ubtn join" id="bJoin" data-i18n="jdBtn">${esc(t("jdBtn"))}</button>` : "";
   if (!me){
     const next = encodeURIComponent(location.pathname + location.search);

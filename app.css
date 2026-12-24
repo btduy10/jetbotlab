@@ -800,3 +800,18 @@ button.pip-label{border:0;margin:0;cursor:default;line-height:normal}
 body{font-weight:500}
 b,strong,h1,h2,h3,h4,th{font-weight:700}
 .tb,.chip,.btn,.btn-reset,.seg button,.adm-tabs button,.subtabs button{font-weight:600}
+/* ===== Thanh đầu trang: tiếng Việt và tiếng Anh cùng một bố cục =====
+   Không để độ dài chữ quyết định chỗ xuống dòng: ô chọn có bề rộng cố định; tên bài co lại khi thiếu chỗ. */
+@media (min-width:901px){
+  #mapSel{width:clamp(170px, 17vw, 300px);text-overflow:ellipsis}
+  #speedSel{width:78px}
+  .topctl{flex:none;flex-wrap:nowrap}
+  .nbname{flex:1 1 0}
+  .nbname > svg{flex:none}
+  .kpill{flex:none}
+}
+@media (min-width:1201px){ .top{flex-wrap:nowrap} }
+@media (min-width:901px) and (max-width:1600px){ .brand small{display:none} .userbox .uname{max-width:110px} }
+@media (min-width:901px) and (max-width:1420px){ .userbox .uname{display:none} }
+/* màn hình vừa: luôn hai hàng ở cả hai ngôn ngữ */
+@media (min-width:901px) and (max-width:1200px){ .topctl{flex:1 0 100%} }
