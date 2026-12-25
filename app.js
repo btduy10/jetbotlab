@@ -326,6 +326,7 @@ class Dataset(object):
     """Bo du lieu anh gom 2 thu muc: free va blocked"""
     def __init__(self, name='dataset'):
         self.name = str(name)
+        _sim.ai_open(self.name)
     def add(self, label, image=None):
         if label != 'free' and label != 'blocked':
             raise ValueError("label: 'free' / 'blocked'")
@@ -402,6 +403,7 @@ const SIM_JS = `var $builtinmodule = function(name){
   g("ai_show", function(id){ A.show(js(id)); return N; });
   g("ai_add", function(n, l, id){ return I(A.add(js(n), js(l), js(id))); });
   g("ai_count", function(n, l){ return I(A.count(js(n), js(l))); });
+  g("ai_open", function(n){ A.open(js(n)); return N; });
   g("ai_pop", function(n){ A.pop(js(n)); return N; });
   g("ai_clear", function(n){ A.clear(js(n)); return N; });
   g("ai_gallery", function(n, k){ A.gallery(js(n), js(k)); return N; });
@@ -916,7 +918,7 @@ async function useOwner(ns){
   if (KHO.ns === ns) return;
   const first = KHO.ns === null;
   if (RUN.active) stopAll();
-  if (first){ await migrateLegacy(); await takeTail(); } else { saveNow(); aiFlush(); }
+  if (first){ await migrateLegacy(); await takeTail(); } else saveNow();
   clearTimeout(saveT); saveT = 0;
   if (!await KHO.open(ns)) return;
   AI.sets = {}; if (window.PF) PF.diskChanged();
@@ -1788,7 +1790,6 @@ const AI_MEAN = [0.485, 0.456, 0.406], AI_STD = [0.229, 0.224, 0.225];
 let aiRT, aiCam, aiBuf;
 const b64e = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
 const b64d = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
-const f32e = a => b64e(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
 const f32d = s => { const u = b64d(s); return new Float32Array(u.buffer, 0, u.length >> 2); };
 function aiRender(){
   if (!renderer) throw new Error(t("aiNoScene"));
@@ -1820,18 +1821,10 @@ function aiCanvas(img, px, cls){ const c = document.createElement("canvas"); c.w
 function aiThumb(img){ const c = aiCanvas(img, 0); const s = document.createElement("canvas"); s.width = s.height = 64; s.getContext("2d").drawImage(c, 0, 0, 64, 64); return s.toDataURL("image/jpeg", 0.8); }
 function aiPixels(feat){ const N = AI.N, im = new ImageData(N, N); for (let i = 0; i < N*N; i++){ im.data[i*4] = feat[i*3]; im.data[i*4+1] = feat[i*3+1]; im.data[i*4+2] = feat[i*3+2]; im.data[i*4+3] = 255; } return im; }
 function aiOut(el){ if (K.cur) K.cur.out.appendChild(el); }
-function aiSet(name){
-  if (!AI.sets[name]){
-    const raw = KHO.get("ds:" + name);
-    AI.sets[name] = Array.isArray(raw) ? raw.filter(r => r && (r.l === "free" || r.l === "blocked") && typeof r.f === "string").map(r => ({ l: r.l, f: b64d(r.f), t: String(r.t || "") })).filter(r => r.f.length === AI.N*AI.N*3) : [];
-  }
-  return AI.sets[name];
-}
-const aiSaveT = {};
-function aiSave(name){ clearTimeout(aiSaveT[name]); delete aiSaveT[name]; if (!KHO.set("ds:" + name, aiSet(name).map(r => ({ l: r.l, f: b64e(r.f), t: r.t })))) toast(t("diskFull")); }
-function aiPersist(name){ clearTimeout(aiSaveT[name]); aiSaveT[name] = setTimeout(aiSave, 300, name); }
-function aiFlush(){ Object.keys(aiSaveT).forEach(aiSave); }
-function aiAdd(name, label, id){ const fr = aiFrame(id), set = aiSet(name); set.push({ l: label, f: fr.feat, t: aiThumb(fr.img) }); aiPersist(name); return set.filter(r => r.l === label).length; }
+// Bộ ảnh Dataset nằm trong ổ đĩa ảo (pfsim.js, PF.ds): <tên>/free/*.jpg và <tên>/blocked/*.jpg, thấy và xoá được trong bảng Tệp.
+// AI.sets chỉ là bản đọc sẵn, tệp thay đổi thì đọc lại.
+function aiSet(name){ return AI.sets[name] || (AI.sets[name] = PF.ds.load(name)); }
+function aiAdd(name, label, id){ const fr = aiFrame(id); PF.ds.add(name, label, fr, aiThumb(fr.img)); return aiSet(name).filter(r => r.l === label).length; }
 function aiCount(name, label){ const s = aiSet(name); return label ? s.filter(r => r.l === label).length : s.length; }
 function aiGalleryEl(name, n){
   const g = document.createElement("div"); g.className = "aig"; const s = aiSet(name).slice(-Math.max(1, n));
@@ -1865,7 +1858,7 @@ function aiWidget(name){
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.r || b.dataset.m){ aiNudge(Number(b.dataset.r || 0), Number(b.dataset.m || 0)); draw(); return; }
     if (b.dataset.l){ try { aiAdd(name, b.dataset.l, -1); } catch (x){ toast(x.message); } }
-    else if (b.classList.contains("undo")){ aiSet(name).pop(); aiPersist(name); }
+    else if (b.classList.contains("undo")) PF.ds.pop(name);
     sync(); draw();
   });
   sync(); draw();
@@ -1942,14 +1935,12 @@ async function aiTrain(h, name, epochs, testSize, lr){
 }
 function aiSave(h, path){
   const m = aiModel(h); if (!m.ready) throw new Error(t("aiNotTrained"));
-  if (!KHO.set("model:" + path, { H: m.H, D: m.D, acc: m.acc, W1: f32e(m.W1), b1: f32e(m.b1), W2: f32e(m.W2), b2: f32e(m.b2) })) throw new Error(t("aiSaveFail"));
+  PF.ds.saveModel(path, m);
   if (K.cur) outText(K.cur, t("aiSaved") + path + "\n");
 }
 function aiLoad(h, path){
-  const r = KHO.get("model:" + path);
-  if (!r || r.D !== AI.N*AI.N*3) throw new Error(t("aiNoModel").replace("{p}", path));
-  const m = { H: r.H, D: r.D, acc: r.acc, W1: f32d(r.W1), b1: f32d(r.b1), W2: f32d(r.W2), b2: f32d(r.b2), ready: true };
-  if (m.W1.length !== m.H*m.D || m.W2.length !== 2*m.H) throw new Error(t("aiNoModel").replace("{p}", path));
+  const m = PF.ds.loadModel(path);
+  if (!m || m.W1.length !== m.H*m.D || m.D !== AI.N*AI.N*3 || m.W2.length !== 2*m.H) throw new Error(t("aiNoModel").replace("{p}", path));
   AI.models[h] = m;
 }
 function aiPredict(h, id){
@@ -1961,8 +1952,7 @@ function aiPredict(h, id){
 window.AIJS = {
   capture: aiCapture, add: aiAdd, count: aiCount, train: aiTrain, save: aiSave, load: aiLoad, predict: aiPredict, widget: aiWidget,
   show(id){ const fr = aiFrame(id); aiOut(aiCanvas(fr.img, 224, "aishot")); },
-  pop(name){ aiSet(name).pop(); aiPersist(name); },
-  clear(name){ aiSet(name).length = 0; aiPersist(name); },
+  open: name => PF.ds.open(name), pop: name => PF.ds.pop(name), clear: name => PF.ds.clear(name),
   gallery(name, n){ aiOut(aiGalleryEl(name, n)); },
   newModel(H){ AI.models.push(aiNewModel(H)); return AI.models.length - 1; }
 };

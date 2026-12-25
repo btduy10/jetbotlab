@@ -956,6 +956,24 @@ print(len(os.listdir(free_dir)), len(os.listdir(blocked_dir)))`;
   assert.match((await run(["open('khongco/x.txt', 'w')"])).join("|"), /FileNotFoundError/);
 });
 
+test("Dataset của Bài 11 / đề kiểm tra: có thư mục free, blocked trong bảng Tệp, ảnh còn sau khi tải lại, xoá trong bảng Tệp thì bớt; mô hình .pth cũng là tệp", { timeout: 120000 }, async () => {
+  const D = "from jetbot import Dataset, CollisionModel\ndataset = Dataset('kiem_tra')\nprint(dataset.count('free'), dataset.count('blocked'))", n = () => page.evaluate(() => [AIJS.count("kiem_tra", "free"), AIJS.count("kiem_tra", "blocked")]);
+  const dirs = () => page.evaluate(() => ["free", "blocked"].map(l => PF._api.vfs_listdir("kiem_tra/" + l).length));
+  assert.match((await page.evaluate(async d => { await runAll([d]); return outs(); }, D))[0], /^0 0/); assert.deepEqual(await dirs(), [0, 0]);   // vừa tạo bộ dữ liệu là có thư mục
+  await page.evaluate(async () => { await runAll(["dataset.widget()"]); for (let i = 0; i < 6; i++){ SIM.x = -0.6 + i*0.05; document.querySelector(".aiw .free").click(); SIM.x += 0.3; document.querySelector(".aiw .blocked").click(); } });
+  assert.deepEqual(await n(), [6, 6]); assert.deepEqual(await dirs(), [6, 6]);
+  await page.evaluate(() => document.querySelector(".aiw .undo").click()); assert.deepEqual(await n(), [6, 5]);
+  await page.evaluate(() => PF._api.vfs_remove("kiem_tra/free/" + PF._api.vfs_listdir("kiem_tra/free")[0], false)); assert.deepEqual(await n(), [5, 5]);
+  const o = await page.evaluate(async () => { await runAll(["from jetbot import Camera\nmodel = CollisionModel(hidden=32)\na = model.train(dataset, epochs=2)\nmodel.save('kt.pth')\nprint('P', model.predict(Camera().value))"]); return outs()[0]; }); assert.match(o, /P [01]\.?\d*/);
+  assert.ok(await page.evaluate(() => PF._api.vfs_listdir("").includes("kt.pth")));
+  // bản cũ cất ảnh và mô hình ở kho riêng: mở bộ dữ liệu là chuyển thành tệp, không mất ảnh
+  await page.evaluate(async () => { const f = b64e(new Uint8Array(768).fill(90)); KHO.set("ds:cu", [{ l: "free", f, t: "" }, { l: "blocked", f, t: "" }, { l: "blocked", f, t: "" }]); await runAll(["c = Dataset('cu')\nprint(c.count('free'), c.count('blocked'))\nc.show(3)"]); await KHO.flush(); });
+  assert.deepEqual(await page.evaluate(() => [outs()[0].slice(0, 3), KHO.has("ds:cu"), PF._api.vfs_listdir("cu/blocked").length]), ["1 2", false, 2]);
+  await page.reload(); await page.waitForFunction(() => K.ready && window.PF && KHO.ns !== null); assert.deepEqual(await n(), [5, 5]);
+  await page.evaluate(async () => { loadCells([["code", "from jetbot import CollisionModel, Dataset\nm = CollisionModel()\nm.load('kt.pth')\nprint('nap duoc')\nd = Dataset('kiem_tra')\nd.clear()\nprint(len(d))"]], "t.ipynb"); runCells(CELLS); while (K.running || !CELLS[0].count) await new Promise(r => setTimeout(r, 50)); });
+  assert.match(await page.evaluate(() => CELLS[0].out.textContent), /nap duoc\s+0/); assert.deepEqual(await dirs(), [0, 0]);
+});
+
 test("ảnh, đổi tên, xoá thư mục trong bảng Tệp còn đúng sau khi tải lại", async () => {
   await page.evaluate(async () => { PF._api.vfs_makedirs("d", true); PF._api.vfs_write_frame("d/a.jpg", aiCapture()); PF._api.vfs_write_text("d/b.txt", "B"); PF._api.vfs_write_text("z.txt", "Z"); PF._api.vfs_remove("z.txt", false); await KHO.flush(); });
   await page.reload(); await page.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns !== null && window.PF);

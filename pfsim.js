@@ -57,10 +57,10 @@ const VCACHE = new Map();
 let VIDX = null;
 function vidx(){ if (!VIDX){ VIDX = {}; for (const k of KHO.keys("f:")) VIDX[k.slice(2)] = KHO.get(k).m; } return VIDX; }
 const vData = p => { const r = KHO.get("f:" + norm(p)); return r && r.d || ""; };
-const vChanged = () => { if (PF.fsChanged) PF.fsChanged(); };
+const vChanged = () => { AI.sets = {}; if (PF.fsChanged) PF.fsChanged(); };
 function vSet(p, m, d){ if (!KHO.set("f:" + p, { m, d })) throw new Error(t("diskFull")); vidx()[p] = m; VCACHE.delete(p); }
 function vDel(p){ KHO.del("f:" + p); delete vidx()[p]; VCACHE.delete(p); }
-PF.diskChanged = () => { VIDX = null; VCACHE.clear(); vChanged(); };
+PF.diskChanged = () => { VIDX = null; AI.sets = {}; VCACHE.clear(); vChanged(); };
 function norm(p){
   const parts = [];
   for (const x of String(p).replace(/\\/g, "/").replace(/^~?\/?(home\/jetbot\/(Notebooks\/)?)?/, "").split("/")){ if (!x || x === ".") continue; if (x === "..") parts.pop(); else parts.push(x); }
@@ -120,6 +120,7 @@ function fromHalf(h){ const s = h & 0x8000 ? -1 : 1, e = (h >>> 10) & 0x1f, m = 
 const C1 = 8, C2 = 16, R1 = R/2, R2 = R/4, FEAT = C2*R2*R2;
 const ARCH = {
   mlp: { params: ["W1", "b1", "W2", "b2"], sizes: m => [HID*D, HID, m.out*HID, m.out] },
+  mini: { params: ["W1", "b1", "W2", "b2"], sizes: m => [m.H*768, m.H, 2*m.H, 2] },   // CollisionModel của jetbot (Bài 12): 16×16×3 → H → 2
   cnn: { params: ["K1", "B1", "K2", "B2", "W", "BW"], sizes: m => [C1*27, C1, C2*C1*9, C2, m.out*FEAT, m.out] }
 };
 const archOf = m => ARCH[m.arch] ? m.arch : "mlp";
@@ -136,6 +137,50 @@ function vReadModel(p){
   let o = 0; A.params.forEach((k, i) => { const a = new Float32Array(sz[i]); for (let q = 0; q < a.length; q++) a[q] = fromHalf(h[o++]); st[k] = a; });
   return st;
 }
+
+/* ---------- Dataset + CollisionModel của jetbot (Bài 11–13): ảnh và mô hình là tệp thật trong ổ đĩa ảo ----------
+   Mỗi ảnh giữ thêm bản 16×16 mạng nhìn thấy (m.f) và ảnh xem trước (m.th). Ảnh thiếu hai phần này (tải lên, chụp bằng open()) thì tính từ ảnh 24×24. */
+const LBL = ["free", "blocked"], dsDir = (name, l) => (norm(name) || "dataset") + "/" + l;
+function feat16(d){   // 24×24 (CHW, 0–1) → 16×16 (HWC, 0–255), lấy trung bình theo diện tích
+  const N = 16, k = R/N, o = new Uint8Array(N*N*3), w = (a, i) => Math.max(0, Math.min(a + k, i + 1) - Math.max(a, i));
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let c = 0; c < 3; c++){
+    let s = 0; for (let j = Math.floor(y*k); j < Math.min(R, (y + 1)*k); j++) for (let i = Math.floor(x*k); i < Math.min(R, (x + 1)*k); i++) s += d[c*R*R + j*R + i]*w(y*k, j)*w(x*k, i);
+    o[(y*N + x)*3 + c] = Math.round(s/(k*k)*255);
+  }
+  return o;
+}
+const dsFiles = name => { const x = vidx(), a = []; for (const l of LBL){ const pre = dsDir(name, l) + "/"; for (const p of Object.keys(x)) if (p.startsWith(pre) && x[p].k === "img") a.push({ l, p, m: x[p] }); } return a.sort((a, b) => a.m.t - b.m.t); };
+const uuid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(16) + "-" + Math.random().toString(16).slice(2, 10);
+// bản cũ cất cả bộ ảnh ở khoá "ds:<tên>": chuyển thành tệp, xong hết mới xoá bản cũ
+function dsMigrate(name){
+  const key = "ds:" + name, old = KHO.get(key); if (!Array.isArray(old)) return;
+  const done = [], t0 = Date.now() - old.length;
+  try {
+    old.forEach((r, i) => {
+      if (!r || !LBL.includes(r.l) || typeof r.f !== "string") return; const f = b64d(r.f); if (f.length !== 768) return;
+      const u = new Uint8Array(D); for (let c = 0; c < 3; c++) for (let y = 0; y < R; y++) for (let x = 0; x < R; x++) u[c*R*R + y*R + x] = f[(Math.floor((y + .5)*16/R)*16 + Math.floor((x + .5)*16/R))*3 + c];
+      const p = dsDir(name, r.l) + "/" + uuid() + ".jpg"; vSet(p, { k: "img", t: t0 + i, size: 9000 + i, f: r.f, th: String(r.t || "") }, b64e(u)); done.push(p);
+    });
+    KHO.del(key);
+  } catch (e){ done.forEach(vDel); throw e; }
+}
+PF.ds = {
+  open(name){ dsMigrate(name); for (const l of LBL){ const d = dsDir(name, l); MADE.add(d); vMakedirs(d); } },
+  load(name){ dsMigrate(name); return dsFiles(name).map(({ l, p, m }) => { const f = m.f ? b64d(m.f) : feat16(vReadImg(p)); return { l, p, f, t: m.th || imgToCanvas(p, 64).toDataURL("image/jpeg", 0.8) }; }); },
+  add(name, l, fr, th){
+    const d = small(fr.img), u = new Uint8Array(D); for (let i = 0; i < D; i++) u[i] = Math.round(d[i]*255);
+    const p = dsDir(name, l) + "/" + uuid() + ".jpg", last = dsFiles(name).pop(); imgDir(p);
+    vPut(p, { k: "img", size: 9000 + Math.floor(Math.random()*2000), t: Math.max(Date.now(), last ? last.m.t + 1 : 0), f: b64e(fr.feat), th }, b64e(u));
+  },
+  pop(name){ const r = dsFiles(name).pop(); if (r) vRemove(r.p, false); },
+  clear(name){ dsFiles(name).forEach(r => vDel(r.p)); vChanged(); },
+  saveModel(p, m){ vWriteModel(p, Object.assign({ arch: "mini", out: 2 }, { H: m.H, W1: m.W1, b1: m.b1, W2: m.W2, b2: m.b2 })); KHO.del("model:" + p); },
+  loadModel(p){
+    if (vExists(p) && !vIsDir(p)){ const m = vMeta(p); if (m.k !== "model" || m.arch !== "mini") return null; return Object.assign(vReadModel(p), { D: 768, ready: true }); }
+    const r = KHO.get("model:" + p); if (!r) return null;   // mô hình lưu từ bản cũ
+    return { H: r.H, D: r.D, acc: r.acc, W1: f32d(r.W1), b1: f32d(r.b1), W2: f32d(r.W2), b2: f32d(r.b2), ready: true };
+  }
+};
 
 /* ---------- PIL / torchvision.transforms trên ảnh 24×24 (kích thước danh nghĩa 224×224) ---------- */
 function pil(d, w, h){ return put({ k: "pil", d, w: w || 224, h: h || 224 }); }
@@ -502,7 +547,7 @@ PF._api = {
   vfs_listdir: p => { if (MADE.has(norm(p)) && !vIsDir(p)) remake(norm(p)); return vList(p); }, vfs_glob: p => vGlob(p), vfs_remove: (p, rec) => { vRemove(p, !!rec); unmade(p); },
   vfs_write_frame: (p, fid) => vWriteImg(p, fid), vfs_write_text: (p, s) => vPut(p, { k: "text", size: String(s).length }, String(s)),
   vfs_read_text: p => { const m = vMeta(p); return m.k === "text" ? vData(p) : "<" + m.k + ">"; },
-  vfs_save_state: (p, sid) => vWriteModel(p, get(sid)), vfs_load_state: p => put(vReadModel(p)),
+  vfs_save_state: (p, sid) => vWriteModel(p, get(sid)), vfs_load_state: p => { if (vMeta(p).arch === "mini") throw new Error("Mô hình này lưu từ CollisionModel (Bài 12), dùng CollisionModel().load('" + p + "')"); return put(vReadModel(p)); },
   // PIL
   pil_open: p => pil(new Float32Array(vReadImg(p))), pil_fromarray: (fid, bgr) => pilFromFrame(fid, !!bgr), pil_size: id => { const s = get(id); return [s.w, s.h]; },
   pil_hflip: pilFlip, pil_jitter: pilJitter, pil_resize: (id, w, h) => { const s = get(id); return pil(new Float32Array(s.d), w, h); },

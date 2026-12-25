@@ -53,7 +53,7 @@ async function offerAdopt(){
   el.hidden = false;
   $("#adoptNo").onclick = () => { KHO.set("adoptNo", sig); el.hidden = true; };
   $("#adoptYes").onclick = async () => {
-    el.hidden = true; saveNow(); aiFlush(); await KHO.flush();
+    el.hidden = true; saveNow(); await KHO.flush();
     const pairs = [], taken = k => KHO.has(k) || pairs.some(x => x[0] === k);
     const free = k => { let nk = k, n = 1; while (taken(nk)) nk = k.replace(/(\.[^./]*)?$/, `_${n++}$1`); return nk; };
     let nb = null;
