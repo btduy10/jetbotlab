@@ -436,7 +436,7 @@ PF.pyErr = pyErr;
 PF.raw = { w_on_click: [1, 2], cam_dlink: [2, 3], cam_observe: [1, 2], cam_unobserve: [1], call_noyield: [0, 1] };
 PF._tick = tick;   // để kiểm thử: chạy một nhịp camera
 PF.watching = () => [...PF.cams.values()].some(c => c.obs.length);
-PF.stopAll = () => { PF.cams.clear(); if (PF.timer){ clearInterval(PF.timer); PF.timer = 0; } };
+PF.stopAll = keepLinks => { if (keepLinks){ PF.cams.forEach(c => { c.obs = []; }); return; } PF.cams.clear(); if (PF.timer){ clearInterval(PF.timer); PF.timer = 0; } };
 
 /* ---------- lệnh shell "!..." (như Jupyter) trên ổ đĩa ảo ---------- */
 PF.preprocess = src => src.split("\n").map(l => { const m = /^(\s*)!(.*)$/.exec(l); if (!m) return l; return `${m[1]}_shell(f"${m[2].replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")`; }).join("\n");

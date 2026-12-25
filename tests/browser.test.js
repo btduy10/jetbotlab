@@ -54,6 +54,25 @@ test("import jetbot không lỗi khi Python tạm dừng giữa lúc nạp thư 
   assert.equal(await page.evaluate(() => PF.cache.has("jetbot")), true);   // nạp một lần, các ô sau lấy từ bộ nhớ đệm như Jupyter
 });
 
+test("Lái phím: robot chỉ chạy khi giữ phím; bật lên thì code đang lái phải dừng; bộ gõ tiếng Việt không làm kẹt phím", async () => {
+  await page.evaluate(() => openLesson("l6")); const on = () => page.getAttribute("#tKey", "aria-pressed"), tap = (t, key, code, o) => page.evaluate(([t, key, code, o]) => dispatchEvent(new KeyboardEvent(t, { key, code, ...o })), [t, key, code, o || {}]);
+  await page.click("#tKey"); await page.waitForTimeout(300); assert.deepEqual(await cmd(), [0, 0]);
+  await page.keyboard.down("ArrowUp"); assert.deepEqual(await cmd(), [0.45, 0.45]); await page.keyboard.up("ArrowUp"); assert.deepEqual(await cmd(), [0, 0]);
+  await tap("keydown", "w", "KeyW"); assert.deepEqual(await cmd(), [0.45, 0.45]); await tap("keyup", "Process", "KeyW"); assert.deepEqual(await cmd(), [0, 0], "bộ gõ đổi chữ lúc nhả");
+  await tap("keydown", "s", "KeyS", { ctrlKey: true }); assert.deepEqual(await cmd(), [0, 0], "Ctrl+S không phải lệnh lái");
+  await tap("keydown", "w", "KeyW"); await page.evaluate(() => dispatchEvent(new Event("blur"))); assert.deepEqual(await cmd(), [0, 0]);
+  // code ra lệnh chạy: lái phím tự tắt. Bật lại: code (cả camera.observe) dừng hẳn, phím lái được, ảnh trực tiếp còn
+  for (const src of ["from jetbot import Robot\nrobot = Robot()\nrobot.forward(0.3)", DRIVE]){
+    if (await on() === "false") await page.click("#tKey");
+    await page.evaluate(async s => { await runAll([s]); await until(() => SIM.cmd[0] !== 0); PF.cams.forEach(c => c.links.push({ wid: -1 })); }, src); assert.equal(await on(), "false");
+    await page.click("#tKey"); await page.waitForTimeout(500); assert.deepEqual(await cmd(), [0, 0]); assert.equal(await page.evaluate(() => RUN.active), false); assert.equal(await on(), "true");
+    await page.keyboard.down("ArrowLeft"); await page.waitForTimeout(300); assert.deepEqual(await cmd(), [-0.3, 0.3]); await page.keyboard.up("ArrowLeft"); assert.deepEqual(await cmd(), [0, 0]);
+  }
+  // Bài 10: ô code chỉ đọc cảm biến thì vẫn chạy trong lúc lái phím; lái tay không được tính là code đạt tiêu chí
+  await page.evaluate(() => { loadCells([["code", "import time\nfor i in range(200):\n    time.sleep(0.05)"]], "t.ipynb"); runCells(CELLS); }); await page.waitForFunction(() => K.running);
+  await page.keyboard.down("ArrowUp"); await page.waitForTimeout(200); assert.deepEqual(await cmd(), [0.45, 0.45]); assert.deepEqual(await page.evaluate(() => [K.running, RUNM.manual]), [true, true]); await page.keyboard.up("ArrowUp"); await page.evaluate(() => stopAll());
+});
+
 test("hàm chạy lâu (Skulpt tạm dừng giữa chừng) vẫn trả đúng giá trị cho biến: b = g(), cả sau time.sleep + camera.value", async () => {
   // Skulpt 1.2.0 gốc: hàm vừa chạy tiếp sau khi tạm dừng mà quá 25 ms thì tạm dừng thêm lần nữa, lúc chạy lại làm mất giá trị trả về → NameError
   const o = await page.evaluate(async () => {
