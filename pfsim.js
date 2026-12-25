@@ -71,6 +71,13 @@ function vIsDir(p){ p = norm(p); if (!p) return true; const x = vidx(); if (x[p]
 function vExists(p){ p = norm(p); return !p || !!vidx()[p] || vIsDir(p); }
 function vMakedirs(p){ p = norm(p); const x = vidx(); let cur = ""; for (const part of p.split("/")){ cur = cur ? cur + "/" + part : part; if (x[cur] && x[cur].k !== "dir") throw new Error("Không tạo được thư mục: đã có tệp " + cur); if (!x[cur]) vSet(cur, { k: "dir", t: Date.now() }, ""); } vChanged(); }
 function vNeedDir(p){ const d = parent(norm(p)); if (d && !vIsDir(d)) throw new Error("No such file or directory: '" + p + "'"); }
+// chụp ảnh sau khi lỡ xoá thư mục trong bảng Tệp (chưa chạy lại ô tạo thư mục): tạo lại thư mục để không mất ảnh
+const remake = d => { vMakedirs(d); toast(L("Đã tạo lại thư mục ", "Re-created folder ") + d); };
+function imgDir(p){ const d = parent(norm(p)); if (/\.(jpe?g|png)$/i.test(p) && d && !vIsDir(d)) remake(d); }
+// thư mục do code của lần chạy này tạo (os.makedirs): xoá trong bảng Tệp rồi chỉ chạy lại ô đếm ảnh / hiện nút chụp thì os.listdir tạo lại.
+// Code tự xoá (shutil.rmtree, !rm) thì không tạo lại.
+const MADE = new Set();
+const unmade = p => { p = norm(p); for (const d of [...MADE]) if (d === p || d.startsWith(p + "/")) MADE.delete(d); };
 function vPut(p, meta, data){
   p = norm(p); vNeedDir(p); const x = vidx();
   if (x[p] && x[p].k === "dir") throw new Error("Is a directory: '" + p + "'");
@@ -439,7 +446,20 @@ PF.watching = () => [...PF.cams.values()].some(c => c.obs.length);
 PF.stopAll = keepLinks => { if (keepLinks){ PF.cams.forEach(c => { c.obs = []; }); return; } PF.cams.clear(); if (PF.timer){ clearInterval(PF.timer); PF.timer = 0; } };
 
 /* ---------- lệnh shell "!..." (như Jupyter) trên ổ đĩa ảo ---------- */
-PF.preprocess = src => src.split("\n").map(l => { const m = /^(\s*)!(.*)$/.exec(l); if (!m) return l; return `${m[1]}_shell(f"${m[2].replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")`; }).join("\n");
+// Mẫu của NVIDIA: try: os.makedirs(free) / os.makedirs(blocked) / except FileExistsError. Xoá riêng "blocked" rồi chạy lại thì dòng đầu
+// báo lỗi "đã có" và dòng sau bị bỏ qua → thiếu thư mục. Gộp các dòng makedirs liền nhau trong try: tạo đủ mọi thư mục rồi mới báo lỗi. Giữ nguyên số dòng.
+function mkdirsAll(src){
+  const ls = src.split("\n"), re = /^(\s+)os\.makedirs\(([^=#]+)\)\s*(?:#.*)?$/;
+  for (let i = 0; i < ls.length; i++){
+    if (!/^\s*try\s*:\s*(#.*)?$/.test(ls[i])) continue;
+    const a = []; let j = i + 1; for (let m; j < ls.length && (m = re.exec(ls[j])) && (!a.length || m[1] === a[0][0]); j++) a.push([m[1], m[2]]);
+    if (a.length < 2 || !/^\s*except\s+(FileExistsError|OSError)\b/.test(ls[j] || "")) continue;
+    for (let k = i + 1; k < j - 1; k++) ls[k] = a[0][0] + "pass";
+    ls[j - 1] = `${a[0][0]}os._makedirs_all([${a.map(x => x[1]).join(", ")}])`;
+  }
+  return ls.join("\n");
+}
+PF.preprocess = src => mkdirsAll(src).split("\n").map(l => { const m = /^(\s*)!(.*)$/.exec(l); if (!m) return l; return `${m[1]}_shell(f"${m[2].replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")`; }).join("\n");
 function shell(cmd){
   const a = (cmd.match(/"[^"]*"|'[^']*'|\S+/g) || []).map(x => x.replace(/^["']|["']$/g, "")), c = a[0] || "", flags = a.filter(x => x.startsWith("-")).join(""), args = a.slice(1).filter(x => !x.startsWith("-"));
   const count = p => vIsDir(p) ? Object.keys(vidx()).filter(k => k.startsWith(norm(p) + "/") && vidx()[k].k !== "dir").length : vExists(p) ? 1 : 0;
@@ -455,7 +475,7 @@ function shell(cmd){
   }
   if (c === "ls"){ const p = args[0] || ""; if (!vIsDir(p)) return vExists(p) ? p : `ls: cannot access '${p}': No such file or directory`;
     const xs = vList(p).sort(); return flags.includes("l") ? xs.map(n => { const k = norm((p ? p + "/" : "") + n), m = vidx()[k]; return `${m && m.k === "dir" || vIsDir(k) ? "d" : "-"} ${String(m && m.size || count(k)).padStart(8)}  ${n}`; }).join("\n") : xs.join("  "); }
-  if (c === "rm"){ for (const p of args){ try { vRemove(p, /r/.test(flags)); } catch (e){ if (!/f/.test(flags)) return "rm: " + e.message; } } return ""; }
+  if (c === "rm"){ for (const p of args){ try { vRemove(p, /r/.test(flags)); unmade(p); } catch (e){ if (!/f/.test(flags)) return "rm: " + e.message; } } return ""; }
   if (c === "mkdir"){ for (const p of args){ if (vExists(p) && !/p/.test(flags)) return `mkdir: cannot create directory '${p}': File exists`; vMakedirs(p); } return ""; }
   if (c === "pwd") return "/home/jetbot/Notebooks";
   if (c === "echo") return a.slice(1).join(" ");
@@ -478,8 +498,8 @@ PF._api = {
   frame_copy: frameCopy, frame_circle: frameCircle,
   // ổ đĩa ảo
   vfs_exists: p => vExists(p), vfs_isdir: p => vIsDir(p), vfs_isfile: p => { const m = vidx()[norm(p)]; return !!m && m.k !== "dir"; },
-  vfs_makedirs: (p, ok) => { if (vExists(p) && !ok) throw new Error("[Errno 17] File exists: '" + p + "'"); vMakedirs(p); },
-  vfs_listdir: p => vList(p), vfs_glob: p => vGlob(p), vfs_remove: (p, rec) => vRemove(p, !!rec),
+  vfs_makedirs: (p, ok) => { if (!vExists(p) || vIsDir(p)) MADE.add(norm(p)); if (vExists(p) && !ok) throw new Error("[Errno 17] File exists: '" + p + "'"); vMakedirs(p); },
+  vfs_listdir: p => { if (MADE.has(norm(p)) && !vIsDir(p)) remake(norm(p)); return vList(p); }, vfs_glob: p => vGlob(p), vfs_remove: (p, rec) => { vRemove(p, !!rec); unmade(p); },
   vfs_write_frame: (p, fid) => vWriteImg(p, fid), vfs_write_text: (p, s) => vPut(p, { k: "text", size: String(s).length }, String(s)),
   vfs_read_text: p => { const m = vMeta(p); return m.k === "text" ? vData(p) : "<" + m.k + ">"; },
   vfs_save_state: (p, sid) => vWriteModel(p, get(sid)), vfs_load_state: p => put(vReadModel(p)),
@@ -1155,6 +1175,16 @@ path = _Path()
 def makedirs(name, mode=511, exist_ok=False):
     _pf.vfs_makedirs(str(name), bool(exist_ok))
 
+def _makedirs_all(names):
+    err = None
+    for n in names:
+        try:
+            makedirs(n)
+        except FileExistsError as e:
+            err = e
+    if err is not None:
+        raise err
+
 def mkdir(name, mode=511):
     if not _pf.vfs_isdir(path.dirname(str(name)) or '.'):
         raise FileNotFoundError("No such file or directory: '" + str(name) + "'")
@@ -1404,7 +1434,7 @@ function snapshotModules(){
   const it = Sk.sysmodules.tp$iter();
   for (let k = it.tp$iternext(); k !== undefined; k = it.tp$iternext()){ if (k.v === "__main__") continue; PF.cache.set(k.v, Sk.sysmodules.mp$subscript(k)); }
 }
-PF.reset = () => { PF.cache.clear(); PF.preloaded = false; PF.jbLoaded = false; };
+PF.reset = () => { PF.cache.clear(); PF.preloaded = false; PF.jbLoaded = false; MADE.clear(); };
 // Bài chỉ dùng jetbot (Bài 1–13): nạp sẵn _pf + jetbot là đủ, không cần cả torch. Thiếu bước này thì thỉnh thoảng
 // ô "from jetbot import …" nhận module nạp dở (lỗi tp$getattr ở dòng import), nhất là khi máy đang bận.
 const PRELOAD_JB = ["_pf", "jetbot"], NEED_JB = /\bjetbot\b/;
@@ -1434,7 +1464,7 @@ function install(){
     $loc.__init__ = new Sk.builtin.func(function(self, path, mode){
       self.$vp = js(path); self.$vm = mode === undefined ? "r" : js(mode); self.$vbuf = [];
       if (/r/.test(self.$vm) && !vExists(self.$vp)) throw pyErr("[Errno 2] No such file or directory: '" + self.$vp + "'");
-      if (/[wa]/.test(self.$vm)){ try { vNeedDir(self.$vp); } catch (e){ throw pyErr("[Errno 2] No such file or directory: '" + self.$vp + "'"); } }
+      if (/[wa]/.test(self.$vm)){ try { imgDir(self.$vp); vNeedDir(self.$vp); } catch (e){ throw pyErr("[Errno 2] No such file or directory: '" + self.$vp + "'"); } }
       return N;
     });
     $loc.write = new Sk.builtin.func(function(self, data){

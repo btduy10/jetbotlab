@@ -925,6 +925,37 @@ test("bảng Tệp: nút Xoá tất cả xoá mọi tệp và thư mục trong t
   assert.deepEqual(r.root, []); assert.equal(r.hidden, true); assert.equal(r.empty, true);
 });
 
+test("xoá thư mục ảnh trong bảng Tệp: chạy lại ô tạo thư mục, hoặc chụp luôn, đều có thư mục mới để lưu ảnh", async () => {
+  page.on("dialog", d => d.accept());
+  const src = `from jetbot import Camera, bgr8_to_jpeg
+import os
+free_dir = 'ds/free'
+blocked_dir = 'ds/blocked'
+try:
+    os.makedirs(free_dir)
+    os.makedirs(blocked_dir)  # hai thư mục
+except FileExistsError:
+    print('da co')
+camera = Camera.instance(width=224, height=224)
+print(len(os.listdir(free_dir)), len(os.listdir(blocked_dir)))`;
+  const shot = "n = len(os.listdir('ds')) if os.path.exists('ds') else 0\nfor d in [free_dir, blocked_dir]:\n    with open(os.path.join(d, 'a.jpg'), 'wb') as f:\n        f.write(bgr8_to_jpeg(camera.value))\nprint('luu', len(os.listdir(free_dir)), len(os.listdir(blocked_dir)))";
+  const run = s => page.evaluate(async s => { loadCells(s.map(x => ["code", x]), "t.ipynb"); await runMore(CELLS); return outs(); }, s);
+  const del = (dir, name) => page.evaluate(async ([dir, name]) => { if (!document.querySelector("#drawer .fm-foot")) openDrawer("files"); await wait(150); const root = document.querySelector('#drawer [data-cd=""]'); if (root){ root.click(); await wait(80); } if (dir){ document.querySelector(`#drawer .fm-row[data-p="${dir}"] .fm-open`).click(); await wait(80); } document.querySelector(`#drawer .fm-row[data-p="${name}"] [data-fm="del"]`).click(); await wait(120); return PF._api.vfs_exists(name); }, [dir, name]);
+  assert.match((await run([src, shot])).join("|"), /^0 0\s*\|luu 1 1/);
+  assert.equal(await del("ds", "ds/blocked"), false); assert.match((await run([src, shot])).join("|"), /^da co\s+1 0\s*\|luu 1 1/);
+  assert.equal(await del("ds", "ds/free"), false); assert.match((await run([src, shot])).join("|"), /^da co\s+0 1\s*\|luu 1 1/);
+  assert.equal(await del("", "ds"), false); assert.match((await run([shot])).join("|"), /^luu 1 1/);   // chưa chạy lại ô tạo thư mục
+  assert.equal(await del("", "ds"), false); assert.match((await run([src, shot])).join("|"), /^0 0\s*\|luu 1 1/);
+  // Xoá tất cả ở thư mục gốc, chỉ chạy lại ô sau (đếm ảnh): thư mục có lại, bảng Tệp hiện ngay; chạy lại cả ô tạo thư mục cũng được
+  const clear = () => page.evaluate(async () => { const r = document.querySelector('#drawer [data-cd=""]'); if (r){ r.click(); await wait(80); } document.querySelector('#drawer [data-fm="clear"]').click(); await wait(150); return PF._api.vfs_exists("ds"); });
+  const count = "print('dem', len(os.listdir(free_dir)), len(os.listdir(blocked_dir)))", rows = () => page.evaluate(async () => { await wait(400); return [...document.querySelectorAll("#drawer .fm-row")].map(r => r.dataset.p); });
+  assert.equal(await clear(), false); assert.match((await run([count, shot])).join("|"), /^dem 0 0\s*\|luu 1 1/); assert.deepEqual(await rows(), ["ds"]);
+  assert.equal(await clear(), false); assert.match((await run([src, count])).join("|"), /^0 0\s*\|dem 0 0/); assert.deepEqual(await rows(), ["ds"]);
+  assert.match((await run(["!rm -r ds\nos.listdir(free_dir)"])).join("|"), /FileNotFoundError/);   // code tự xoá thì đúng như Python
+  // tệp thường vẫn đúng như Python: thiếu thư mục là lỗi
+  assert.match((await run(["open('khongco/x.txt', 'w')"])).join("|"), /FileNotFoundError/);
+});
+
 test("ảnh, đổi tên, xoá thư mục trong bảng Tệp còn đúng sau khi tải lại", async () => {
   await page.evaluate(async () => { PF._api.vfs_makedirs("d", true); PF._api.vfs_write_frame("d/a.jpg", aiCapture()); PF._api.vfs_write_text("d/b.txt", "B"); PF._api.vfs_write_text("z.txt", "Z"); PF._api.vfs_remove("z.txt", false); await KHO.flush(); });
   await page.reload(); await page.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns !== null && window.PF);
@@ -933,7 +964,7 @@ test("ảnh, đổi tên, xoá thư mục trong bảng Tệp còn đúng sau khi
 });
 
 test("thanh đầu trang học: tiếng Việt và tiếng Anh cùng số hàng, không tràn, nhãn Lớp đổi theo ngôn ngữ", async () => {
-  const p = await newPage(); await p.goto(S.base + "/"); await p.waitForFunction(() => typeof setLang === "function" || document.querySelector("#langSeg"));
+  const p = await newPage(); await p.goto(S.base + "/"); await p.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns !== null && document.querySelector("#langSeg"));
   await p.evaluate(() => { ACC.me = { role: "teacher", name: "Duy Bui Thanh", email: "a@test.local" }; AS.classes = [{ id: 1, name: "10X2" }]; renderUserBox(); const b = document.querySelector("#lessonName"); b.hidden = false; b.textContent = "Thử thách 1 · Khúc cua phải"; });
   for (const w of [1917, 1600, 1536, 1421, 1366, 1280, 1100, 950]){
     await p.setViewportSize({ width: w, height: 760 }); const m = {};
