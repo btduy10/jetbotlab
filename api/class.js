@@ -441,6 +441,11 @@ function cleanScores(sc){
 // Bài thường: xếp loại T = Tốt, K = Khá, D = Đạt, C = Chưa đạt (không có điểm số)
 const RATINGS = ["T", "K", "D", "C"];
 function cleanGrade(grading, b, qmax){
+  // giáo viên sửa thẳng điểm tổng trên bảng: chỉ lưu tổng, không tự bịa điểm từng phần
+  if (grading !== "rating" && b && !b.scores && b.total !== undefined && b.total !== null && b.total !== ""){
+    const n = Math.round(Number(b.total) * 4) / 4; if (!(n >= 0 && n <= 10)) throw new HttpError(400, "Điểm từ 0 đến 10");
+    return { scores: {}, total: n, rating: null };
+  }
   if (grading === "score") return cleanScores(b.scores);
   if (grading === "questions"){
     const q = b.scores && b.scores.q, mx = Array.isArray(qmax) ? qmax.map(Number) : [];
@@ -464,12 +469,12 @@ ACTIONS.grade = { POST: async (req, res) => {
 // Duyệt điểm máy đề xuất cho nhiều em một bài, mỗi em một điểm: { assignment, items: [{ submission, scores | rating }] }. Không đụng bài đã chấm.
 ACTIONS.grade_auto = { POST: async (req, res) => {
   const u = await needTeacher(req), b = await readJsonBody(req, 1048576), aid = intId(b.assignment), A = await ownAssignment(u, aid);
-  const items = new Map((Array.isArray(b.items) ? b.items : []).slice(0, 500).map(x => [intId(x && x.submission), { ...cleanGrade(A.grading, x, A.q_max), comment: str(x.comment, 1000) }]));
+  const items = new Map((Array.isArray(b.items) ? b.items : []).slice(0, 500).map(x => [intId(x && x.submission), { ...cleanGrade(A.grading, x, A.q_max), comment: str(x.comment, 1000), auto: x.auto !== false }]));
   if (!items.size) throw new HttpError(400, "Không có bài nào để duyệt");
   const rows = await q(`SELECT s.id, (g.submission_id IS NOT NULL) AS graded FROM submissions s LEFT JOIN grades g ON g.submission_id = s.id
     WHERE s.assignment_id = $1 AND s.id = ANY($2::bigint[])`, [aid, [...items.keys()]]);
   if (rows.length !== items.size) throw new HttpError(400, "Có bài làm không thuộc bài được giao này");
-  const todo = rows.filter(r => !r.graded); for (const r of todo){ const g = items.get(N(r.id)); await saveGrade(N(r.id), g, g.comment, u.id, true); }
+  const todo = rows.filter(r => !r.graded); for (const r of todo){ const g = items.get(N(r.id)); await saveGrade(N(r.id), g, g.comment, u.id, g.auto); }
   send(res, 200, { ok: true, graded: todo.length, kept: rows.length - todo.length });
 } };
 

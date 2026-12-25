@@ -634,7 +634,7 @@ test("tab Tiến độ trực tiếp: em nộp là hiện ngay, máy đề xuấ
   assert.equal(await page.inputValue(".gform textarea"), "Cố lên"); assert.equal(await page.evaluate(() => document.activeElement.name), "comment");
   await page.click(".gform [value=ret]"); await page.waitForSelector(row(1) + ".s-returned"); assert.match(await page.textContent(row(1) + " .mine"), /Khá[\s\S]*chấm tay/);
   assert.equal((await hs[0].get(C + "my")).body.assignments.find(x => x.id === aid).rating, "K");
-  await page.click(row(2) + " [data-act=auto]"); await page.waitForSelector(row(2) + ".s-graded"); assert.match(await page.textContent(row(2) + " .mine"), /duyệt máy đề xuất/);
+  await page.click(row(2) + " [data-act=auto]"); await page.waitForSelector(row(2) + ".s-graded"); assert.match(await page.textContent(row(2) + " .mine"), /theo điểm đề xuất/);
   assert.equal((await hs[1].get(C + "my")).body.assignments.find(x => x.id === aid).rating, null);
   await page.click(row(2) + " [data-act=ret]"); await page.waitForSelector(row(2) + ".s-returned");
   await page.click("[data-act=autoall]"); await page.waitForSelector(row(3) + ".s-graded"); page.once("dialog", d => d.accept().catch(() => {}));
@@ -654,11 +654,18 @@ test("AI chấm trong tab Tiến độ: chấm lần lượt, hai AI lệch thì
   await page.click("[data-act=guide]"); await page.fill("#aiGuide", "Câu 1 cần vòng lặp"); await page.click("#aiForm [value=save]"); await page.waitForFunction(() => !document.querySelector("#aiDlg").open && /Tiêu chí cho AI ✓/.test(document.querySelector("[data-act=guide]").textContent));
   assert.match(await page.textContent("[data-act=aiall]"), /AI chấm \(2\)/); await page.click("[data-act=aiall]");
   await page.waitForSelector(row(1) + " .pill.aiok"); await page.waitForSelector(row(2) + " .pill.look"); await page.waitForSelector("[data-act=aiall]");
-  assert.match(await page.textContent(row(1) + " .sug"), /8\/10[\s\S]*GPT-OSS 8 · Qwen 8[\s\S]*Em làm tốt[\s\S]*<b>lý do<\/b>/); assert.match(await page.textContent(row(2) + " .sug"), /hai AI chấm lệch nhau/);
+  assert.match(await page.textContent(row(1) + " .sug"), /\/10[\s\S]*GPT-OSS 8 · Qwen 8[\s\S]*Em làm tốt[\s\S]*<b>lý do<\/b>/); assert.match(await page.textContent(row(2) + " .sug"), /hai AI chấm lệch nhau/);
   if (process.env.AI_SHOT){ await page.click(row(1) + " .sug summary"); await page.screenshot({ path: process.env.AI_SHOT }); }
-  assert.match(await page.textContent("[data-act=autoall]"), /\(1\)/); await page.click("[data-act=autoall]"); await page.waitForSelector(row(1) + ".s-graded"); assert.ok(await page.$(row(2) + ".s-wait"));
+  const inp = k => row(k) + " input[data-draft]"; assert.equal(await page.inputValue(inp(1)), "8");
+  // sửa thẳng điểm em 2: bảng tự cập nhật không làm mất số đang gõ; gõ sai thì báo; Enter là chấm
+  await page.fill(inp(2), "7,5"); assert.match(await page.textContent("[data-act=autoall]"), /\(1\)/); await page.waitForTimeout(1500); await page.evaluate(() => renderProgress());
+  assert.equal(await page.inputValue(inp(2)), "7,5"); assert.match(await page.textContent("[data-act=autoall]"), /Chấm tất cả \(2\)/);
+  await page.fill(inp(2), "12"); await page.press(inp(2), "Enter"); await page.waitForTimeout(300); assert.ok(await page.$(row(2) + ".s-wait"));
+  await page.fill(inp(2), "7,5"); if (process.env.AI_SHOT) await page.screenshot({ path: process.env.AI_SHOT.replace(".png", "2.png") }); await page.press(inp(2), "Enter"); await page.waitForSelector(row(2) + ".s-graded"); assert.match(await page.textContent(row(2) + " .mine"), /7,5\/10[\s\S]*chấm tay/);
+  await page.click(row(2) + " [data-act=edit]"); assert.equal(await page.inputValue(".gform input[name=total]"), "7,5"); assert.equal(await page.inputValue(".gform textarea"), "Em làm tốt, cần thêm chú thích"); await page.click(".gform [data-act=cancel]");
+  await page.click("[data-act=autoall]"); await page.waitForSelector(row(1) + ".s-graded"); 
   await gv.post(C + "return", { assignment: aid }); const m = (await hs[0].get(C + "my")).body.assignments[0]; assert.deepEqual([m.total, m.comment], [8, "Em làm tốt, cần thêm chú thích"]);
-  await page.click(row(2) + " [data-act=edit]"); assert.equal(await page.inputValue(".gform textarea"), "Em làm tốt, cần thêm chú thích"); S.MOCK.groq = null;
+  S.MOCK.groq = null;
 });
 test("trang Giáo viên gọn: đầu lớp một dòng + menu, danh sách trước form, không báo lỗi khi vừa mở form, Tiết học chỉ hiện nút đúng lúc", async () => {
   await page.evaluate(() => fetch("/api/auth?a=dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "gvgon@test.local", name: "gv", role: "teacher" }) }));

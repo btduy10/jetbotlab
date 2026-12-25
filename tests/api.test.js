@@ -238,6 +238,18 @@ test("AI chấm: hai mô hình chấm độc lập, che tên và email, chỉ gi
   const k = process.env.GROQ_API_KEY; process.env.GROQ_API_KEY = ""; assert.equal((await ai()).status, 400); process.env.GROQ_API_KEY = k; S.MOCK.groq = null;
 });
 
+test("sửa thẳng điểm tổng: chỉ lưu tổng (0–10, bước 0,25), bài xếp loại không nhận; chấm hàng loạt giữ đúng điểm đã sửa", async () => {
+  const c = (await gv.post(C + "classes", { name: "10TONG" })).body.id, jc = (await gv.get(C + "classes")).body.classes.find(x => x.id === c).join_code;
+  const hs = client(S.base); await hs.login("tong1@test.local", "student"); await hs.post(C + "join", { code: jc });
+  const mk = async g => { const a = (await gv.post(C + "assignments", { class: c, lesson: "l4", title: g, week: "1", period: "1", due_at: "2099-01-01T00:00:00Z", grading: g, q_max: g === "questions" ? [4, 6] : null })).body.id; await hs.post(C + "submit", { assignment: a, notebook: [["code", "1"]] }); return [a, (await gv.get(C + "progress&class=" + c)).body.subs.find(s => s.assignment_id === a).id]; };
+  const [a, sid] = await mk("questions"), [, r] = await mk("rating"), sub = async () => (await gv.get(C + "progress&class=" + c)).body.subs.find(s => s.id === sid);
+  for (const t of [-1, 10.5, "x"]) assert.equal((await gv.post(C + "grade", { submission: sid, total: t })).status, 400);
+  assert.equal((await gv.post(C + "grade", { submission: r, total: 7 })).status, 400);
+  assert.equal((await gv.post(C + "grade_auto", { assignment: a, items: [{ submission: sid, total: 7.3, auto: false }] })).body.graded, 1);
+  const s = await sub(); assert.deepEqual([s.total, s.scores, s.auto], [7.25, {}, false]);
+  await gv.post(C + "return", { submission: sid }); const m = (await hs.get(C + "my")).body.assignments.find(x => x.id === a); assert.equal(m.total, 7.25);
+});
+
 test("AI chấm: bài rất dài được cắt gọn cho vừa hạn mức và báo lại", () => {
   const { packNotebook, redact } = require("../api/_ai");
   const p = packNotebook(Array.from({ length: 40 }, (_, i) => ["code", "x = " + i + "\n" + "y = 1\n".repeat(300)]), null, [["md", "a"]], []); assert.ok(p.cut && p.text.length < 8600, String(p.text.length));

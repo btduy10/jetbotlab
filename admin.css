@@ -274,6 +274,16 @@ label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:
 .tbl.prog.one td.work{min-width:200px}
 .tbl.prog.one td.sug{min-width:200px;max-width:270px}
 .tbl.prog.one td.sug small{white-space:normal}
+.tbl.prog .gedit{box-sizing:border-box;min-height:32px;cursor:text;gap:0;border:1.5px solid color-mix(in srgb, currentColor 45%, transparent);background:var(--panel);padding:3px 10px}
+.tbl.prog select.gedit{cursor:pointer;font-size:15px;font-weight:700;border-radius:10px;color:var(--info)}
+.tbl.prog select.gedit.rt-T{color:var(--ok)}
+.tbl.prog select.gedit.rt-D{color:var(--warn)}
+.tbl.prog select.gedit.rt-C{color:var(--err)}
+.tbl.prog select.gedit option{color:var(--fg);font-weight:400}
+.tbl.prog .gedit input[type=text][data-draft]{all:unset;width:3.4ch;text-align:right;font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;color:inherit}
+.tbl.prog .gedit:hover{border-color:var(--accent)}
+.tbl.prog .gedit:focus-within{outline:2px solid var(--focus);outline-offset:1px}
+.tbl.prog .gedit.changed{border-style:dashed;border-color:var(--accent)}
 .tbl.prog.one td.sug .pill{margin-top:6px;white-space:normal}
 .pill.look{background:color-mix(in srgb, var(--hl) 22%, var(--panel));color:var(--hl-ink)}
 .pill.aiok{background:color-mix(in srgb, var(--ok) 14%, var(--panel));color:var(--ok)}

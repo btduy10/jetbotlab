@@ -84,7 +84,7 @@ của trường đó. Mỗi trường có CSDL, admin và Drive giáo viên riê
    `JetBot Lab – <giáo viên> / <lớp> / <bài>`), rồi **Nộp bài**.
 7. **Tiến độ & chấm bài**: tự cập nhật mỗi giây (`progress&since=`, chỉ gửi bài vừa đổi; lớp yên 1 phút thì 3 giây; tab ẩn thì dừng).
    Chọn một bài → mỗi em một dòng: bài làm · **máy đề xuất** (`autoGrade` trong `lessons.js`, tính từ kết quả chạy; bấm **AI chấm** thì hai AI đọc code và chấm độc lập, `proposeGrade`, lệch nhau thì báo “Cần xem kỹ”) →
-   **Duyệt** hoặc **Chấm tay** → **Trả bài** từng em / tất cả (học sinh chỉ thấy điểm sau khi trả). "Tất cả các bài" là bảng tổng quan
+   sửa thẳng điểm gợi ý nếu cần rồi **Chấm**, hoặc **Chấm tay** từng phần → **Trả bài** từng em / tất cả (học sinh chỉ thấy điểm sau khi trả). "Tất cả các bài" là bảng tổng quan
    học sinh × bài, có cờ *Cần hỗ trợ* / *Có thể nâng cấp độ*, tải CSV. "Xem bài" mở code và ảnh của em **trong lab ảo** để chạy lại và chấm.
    Trả cả lớp: tab *Giao bài* → **Trả bài (N)**. **Chép điểm** để dán vào Google Sheets / sổ điểm của trường.
 8. **Tài liệu**: tải tệp lên (code `.py`/`.ipynb`, mô hình AI `.pth`, PDF, `.zip`…, tối đa 500 MB/tệp), dùng chung cho lớp hoặc gắn
