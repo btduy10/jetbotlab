@@ -398,7 +398,9 @@ ACTIONS.progress = { GET: async (req, res) => {
   const args = from ? [id, new Date(from.getTime() - 3000).toISOString()] : [id];   // lùi 3 giây: không sót giao dịch vừa ghi xong
   const read = () => q(`SELECT s.id, s.assignment_id, m.email, s.status, s.completed, s.runs_count, s.active_seconds, s.best, s.robot_verified,
       s.first_at, s.last_at, s.submitted_at, g.total, g.rating, g.scores, g.comment, g.graded_at, g.auto, g.returned_at, s.cell_runs->'ok' AS cells_ok, s.cell_runs->'err' AS cells_err, s.cell_runs->'total' AS cells_total,
-      s.auto_stats, s.ai, (s.auto_stats IS NULL AND s.notebook IS NOT NULL) AS stale, (SELECT count(*) FROM attachments t WHERE t.submission_id = s.id) AS photos
+      s.auto_stats, s.ai, (s.auto_stats IS NULL AND s.notebook IS NOT NULL) AS stale, (SELECT count(*) FROM attachments t WHERE t.submission_id = s.id) AS photos,
+      (SELECT jsonb_agg(jsonb_build_object('ot', h.old_total, 'or', h.old_rating, 'nt', h.new_total, 'nr', h.new_rating, 'why', h.reason, 'at', h.at, 'by', COALESCE(NULLIF(hu.name, ''), hu.email)) ORDER BY h.id)
+        FROM grade_changes h LEFT JOIN users hu ON hu.id = h.changed_by WHERE h.submission_id = s.id) AS changes
     FROM submissions s JOIN assignments a ON a.id = s.assignment_id JOIN class_members m ON m.class_id = a.class_id AND m.user_id = s.user_id
     LEFT JOIN grades g ON g.submission_id = s.id WHERE a.class_id = $1 ${changed}`, args);
   let subs = await read();
@@ -456,13 +458,23 @@ function cleanGrade(grading, b, qmax){
   if (!RATINGS.includes(b.rating)) throw new HttpError(400, "Hãy chọn xếp loại: Tốt, Khá, Đạt hoặc Chưa đạt");
   return { scores: {}, total: null, rating: b.rating };
 }
-const saveGrade = (sid, g, comment, uid, auto) => q(`INSERT INTO grades (submission_id, scores, total, rating, comment, graded_by, graded_at, auto) VALUES ($1, $2, $3, $4, $5, $6, now(), $7)
+// reason khác null: ghi điểm cũ → điểm mới vào grade_changes trong cùng một lệnh với việc đổi điểm
+const saveGrade = (sid, g, comment, uid, auto, reason = null) => q(`WITH h AS (INSERT INTO grade_changes (submission_id, old_total, old_rating, old_scores, new_total, new_rating, new_scores, reason, changed_by)
+      SELECT submission_id, total, rating, scores, $3, $4, $2, $8::text, $6 FROM grades WHERE submission_id = $1 AND $8::text IS NOT NULL)
+    INSERT INTO grades (submission_id, scores, total, rating, comment, graded_by, graded_at, auto) VALUES ($1, $2, $3, $4, $5, $6, now(), $7)
     ON CONFLICT (submission_id) DO UPDATE SET scores = EXCLUDED.scores, total = EXCLUDED.total, rating = EXCLUDED.rating, comment = EXCLUDED.comment, graded_by = EXCLUDED.graded_by, graded_at = now(), auto = EXCLUDED.auto`,
-    [sid, JSON.stringify(g.scores), g.total, g.rating, comment, uid, auto === true]);
+    [sid, JSON.stringify(g.scores), g.total, g.rating, comment, uid, auto === true, reason]);
 // Chấm một em; auto = giáo viên duyệt điểm máy đề xuất; return = trả bài luôn
 ACTIONS.grade = { POST: async (req, res) => {
   const u = await needTeacher(req), b = await readJsonBody(req, 16384), sid = intId(b.submission), s = await ownSubmission(u, sid);
-  const g = cleanGrade(s.grading, b, s.q_max); await saveGrade(sid, g, str(b.comment, 4000), u.id, b.auto);
+  const g = cleanGrade(s.grading, b, s.q_max), cur = (await q("SELECT total, rating, scores, graded_at, returned_at FROM grades WHERE submission_id = $1", [sid]))[0];
+  // bài đã trả mà đổi điểm = phúc khảo: bắt buộc có lý do. Em nộp lại rồi chấm lại thì không cần, nhưng vẫn ghi lịch sử
+  let reason = null; const key = x => JSON.stringify([N(x.total), x.rating, Object.entries(x.scores || {}).sort()]);
+  if (cur && cur.returned_at && key(cur) !== key(g)){
+    reason = str(b.reason, 1000) || (s.submitted_at && new Date(s.submitted_at) > new Date(cur.graded_at) ? "Chấm lại sau khi học sinh nộp lại" : "");
+    if (!reason) throw new HttpError(400, "Bài đã trả cho học sinh: hãy ghi lý do điều chỉnh điểm (phúc khảo)");
+  }
+  await saveGrade(sid, g, str(b.comment, 4000), u.id, b.auto, reason);
   if (b.return === true) await q("UPDATE grades SET returned_at = now() WHERE submission_id = $1", [sid]);
   send(res, 200, { ok: true, total: g.total, rating: g.rating });
 } };

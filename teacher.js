@@ -279,19 +279,22 @@ const critOf = a => { const c = DATA.lessons.find(l => "c-" + l.id === a.lesson_
 const suggest = (a, s) => proposeGrade(s, critOf(a), a.grading, a.q_max);
 const suggestBody = (a, g) => a.grading === "rating" ? { rating: g.rating } : { scores: g.scores };
 /* ---- AI chấm thử: lần lượt từng bài vì gói miễn phí giới hạn theo phút; kết quả lưu ngay nên đóng trang giữa chừng không mất bài đã chấm ---- */
-const AIQ = { aid: 0, i: 0, n: 0, msg: "", stop: false };
+const AIQ = { aid: 0, i: 0, n: 0, msg: "", stop: false, sid: 0, left: new Set(), done: null };   // sid: đang chấm · left: đang xếp hàng · done: { aid, text } báo kết quả lượt vừa xong
+const SPIN = '<span class="spin" aria-hidden="true"></span>';
 const aiTodo = a => PG.d.subs.filter(s => s.assignment_id === a.id && gradeState(s) === "wait" && (!s.ai || s.ai.more) && PG.d.members.some(m => m.email === s.email));
 const lessonCells = id => { const c = DATA.lessons.find(l => "c-" + l.id === id), v = c || (LESSONS.some(l => l.id === id) ? builtinView(id) : null); return v && Array.isArray(v.cells) ? v.cells.map(x => [x[0], x[1]]) : []; };
 const aiSay = msg => { AIQ.msg = msg; if (pgOn()) renderProgress(); };
 async function aiRun(a, subs, force){
   if (AIQ.aid) return toast("AI đang chấm bài khác, chờ xong hoặc bấm Dừng");
-  Object.assign(AIQ, { aid: a.id, i: 0, n: subs.length, stop: false, msg: "" }); const lesson = lessonCells(a.lesson_id); let ok = 0, end = ""; const bad = [];
+  Object.assign(AIQ, { aid: a.id, i: 0, n: subs.length, stop: false, msg: "", done: null, left: new Set(subs.map(s => s.id)) }); const lesson = lessonCells(a.lesson_id); let ok = 0, end = ""; const bad = [];
   for (const s of subs){
-    if (AIQ.stop) break; AIQ.i++; aiSay("");
+    if (AIQ.stop) break; AIQ.i++; AIQ.sid = s.id; AIQ.left.delete(s.id); aiSay("");
     try {
       for (let k = 0; ; k++){
         const j = await api("/api/class?a=ai_grade", { method: "POST", body: JSON.stringify({ submission: s.id, lesson, force: force && k === 0 }) });
-        if (!j.wait){ ok++; break; }
+        // điểm vào ngay ô của em đó, không chờ nhịp cập nhật kế
+        if (j.ai && pgOn()){ const x = PG.d.subs.find(y => y.id === s.id); if (x){ x.ai = j.ai; if (!j.wait) PG.fresh.set(s.id, Date.now()); } }
+        if (!j.wait){ if (!j.ai) continue; ok++; break; }
         if (j.day){ end = "Hết lượt AI miễn phí hôm nay. Các bài còn lại chấm tiếp vào ngày mai, hoặc chấm tay."; break; }
         if (k >= 6){ bad.push("chờ hạn mức quá lâu"); break; }
         aiSay(`chờ hạn mức miễn phí khoảng ${j.wait} giây`);
@@ -301,8 +304,9 @@ async function aiRun(a, subs, force){
     } catch (e){ if (e.status === 400 && /GROQ_API_KEY/.test(e.message) || e.status === 401 || e.status === 403){ end = e.message; break; } bad.push(e.message); }
     if (end) break;
   }
-  AIQ.aid = 0; if (pgOn()){ renderProgress(); await pgNow(); }
-  toast(end || (bad.length ? `AI chấm xong ${ok}/${subs.length} bài. Lỗi: ${bad[0]}` : `AI đã chấm ${ok} bài. Thầy/cô xem lại rồi bấm Chấm.`));
+  const full = ok === subs.length, text = `${full ? "AI đã chấm xong" : AIQ.stop ? "Đã dừng, AI chấm được" : "AI chấm được"} ${full ? ok : ok + "/" + subs.length} bài lúc ${clock(Date.now())}.${end ? " " + end : bad.length ? " Lỗi: " + bad[0] + "." : ""}`;
+  Object.assign(AIQ, { aid: 0, sid: 0, left: new Set(), done: { aid: a.id, text, ok: full } }); if (pgOn()){ renderProgress(); await pgNow(); }
+  toast(text);
 }
 const resBadge = (rating, total, cls = "") => rating ? `<b class="res rt-${rating} ${cls}">${RATE[rating]}</b>` : `<b class="res ${total < 5 ? "rt-C" : ""} ${cls}">${vn(total)}<small>/10</small></b>`;
 const clock = t => { const x = new Date(t), hm = x.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }); return x.toDateString() === new Date().toDateString() ? hm : hm + " " + x.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }); };
@@ -336,12 +340,14 @@ function renderGrading(el, a){
   const d = PG.d, map = subMap(), med = new Map([[a.id, median(d.subs.filter(s => s.assignment_id === a.id).map(s => s.active_seconds))]]);
   const list = d.members.map((m, i) => { const s = map.get(subKey(a.id, m.email)); return { m, i, s, st: gradeState(s) }; });
   const n = k => list.filter(x => k === "all" || (k === "todo" ? x.st === "none" || x.st === "doing" : x.st === k)).length;
-  const F = [["all", "Cả lớp"], ["todo", "Chưa nộp"], ["wait", "Chờ chấm"], ["graded", "Đã chấm, chưa trả"], ["returned", "Đã trả bài"]];
+  const F = [["all", "Cả lớp"], ["todo", "Chưa nộp"], ["wait", "Chờ chấm"], ["graded", "Đã chốt, chưa trả"], ["returned", "Đã trả bài"]];
   const wait = list.filter(x => x.st === "wait" && !hasGrade(x.s)), auto = wait.filter(x => okAuto(a, x.s)).length, look = wait.length - auto, todo = aiTodo(a).length, on = AIQ.aid === a.id, ret = list.filter(x => hasGrade(x.s) && !x.s.returned_at).length;
+  const fin = AIQ.done && AIQ.done.aid === a.id && !on ? AIQ.done : null;
   const top = `<div class="pgstats" role="group" aria-label="Lọc học sinh">${F.map(([k, t]) => `<button type="button" class="k-${k}" data-f="${k}" aria-pressed="${PG.filter === k}"><b>${n(k)}</b><span>${t}</span></button>`).join("")}</div>
-    <div class="pgacts"><span class="muted">${on ? `<b>AI đang chấm ${AIQ.i}/${AIQ.n}</b>${AIQ.msg ? " · " + esc(AIQ.msg) : ""}. Giữ trang này mở.` : look ? `${look} bài cần thầy/cô xem kỹ, không chấm hàng loạt.${auto ? ` ${auto} bài chấm được ngay theo điểm đề xuất.` : ""}` : auto ? `Có điểm đề xuất cho ${auto} bài. Bấm Chấm để lấy điểm đó cho từng em hoặc tất cả, em nào cần thì chấm tay.` : ret ? "Đã chấm xong các bài đã nộp. Trả bài để học sinh thấy kết quả." : n("returned") && !n("wait") ? "Đã trả hết các bài đã chấm." : "Học sinh nộp bài là hiện ở đây ngay, không cần tải lại trang."}</span>
-      <button type="button" class="btn ghost" data-act="guide">Tiêu chí cho AI${a.ai_guide ? " ✓" : ""}</button>${on ? `<button type="button" class="btn" data-act="aistop">Dừng AI</button>` : `<button type="button" class="btn" data-act="aiall"${todo && !AIQ.aid ? "" : " disabled"}>AI chấm (${todo})</button>`}<button type="button" class="btn${auto ? " primary" : ""}" data-act="autoall"${auto ? "" : " disabled"}>✓ Chấm tất cả (${auto})</button><button type="button" class="btn${!auto && ret ? " primary" : ""}" data-act="retall"${ret ? "" : " disabled"}>Trả tất cả (${ret})</button></div>`;
-  const head = `<tr><th class="stt">STT</th><th>Học sinh</th><th>Bài làm<small>${esc(aName(a))}${a.due_at ? " · hạn " + esc(fmtDate(a.due_at)) : ""}</small></th><th>Máy đề xuất</th><th>Điểm của giáo viên</th><th>Trả bài</th></tr>`;
+    ${on ? `<div class="aibar" role="status">${SPIN}<div><b>AI đang chấm ${AIQ.i}/${AIQ.n}</b> <span class="muted">${esc(AIQ.msg || nameOf(AIQ.sid))}</span><progress max="${AIQ.n}" value="${AIQ.i - 1}"></progress></div></div>` : fin ? `<div class="aibar ${fin.ok ? "ok" : "part"}" role="status"><b>${fin.ok ? "✓ " : ""}${esc(fin.text)}</b><button type="button" class="btn ghost sm" data-act="aiclose">Đóng</button></div>` : ""}
+    <div class="pgacts"><span class="muted">${on ? "Giữ trang này mở. Chấm xong em nào, điểm hiện ngay ở ô của em đó." : look ? `${look} bài cần thầy/cô xem kỹ, không chốt hàng loạt.${auto ? ` ${auto} bài chốt được ngay theo điểm đề xuất.` : ""}` : auto ? `Có điểm đề xuất cho ${auto} bài. Kiểm tra từng em, sửa điểm nếu cần rồi bấm Chốt.` : ret ? "Đã chốt điểm các bài đã nộp. Trả bài để học sinh thấy kết quả." : n("returned") && !n("wait") ? "Đã trả hết các bài đã chốt. Có phúc khảo thì bấm Phúc khảo ở em đó." : "Học sinh nộp bài là hiện ở đây ngay, không cần tải lại trang."}</span>
+      <button type="button" class="btn ghost" data-act="guide">Tiêu chí cho AI${a.ai_guide ? " ✓" : ""}</button>${on ? `<button type="button" class="btn" data-act="aistop"${AIQ.stop ? " disabled" : ""}>Dừng AI</button>` : `<button type="button" class="btn" data-act="aiall"${todo && !AIQ.aid ? "" : " disabled"}>AI chấm (${todo})</button>`}<button type="button" class="btn${auto && !on ? " primary" : ""}" data-act="autoall"${auto && !on ? "" : " disabled"}>✓ Chốt tất cả (${auto})</button><button type="button" class="btn${!auto && ret ? " primary" : ""}" data-act="retall"${ret ? "" : " disabled"}>Trả tất cả (${ret})</button></div>`;
+  const head = `<tr><th class="stt">STT</th><th>Học sinh</th><th>Bài làm<small>${esc(aName(a))}${a.due_at ? " · hạn " + esc(fmtDate(a.due_at)) : ""}</small></th><th>Điểm gợi ý</th><th>Điểm chốt của giáo viên</th><th>Trả bài</th></tr>`;
   const rows = [];
   for (const { m, i, s, st } of list){
     const editing = PG.edit && s && PG.edit.sid === s.id;
@@ -353,8 +359,8 @@ function renderGrading(el, a){
     rows.push([m.email, `s-${st}${editing ? " editing" : ""}${s && PG.fresh.has(s.id) && Date.now() - PG.fresh.get(s.id) < 5000 ? " fresh" : ""}`,
       `<td class="stt">${i + 1}</td><td><b>${esc(m.name || m.email)}</b><small>${esc([m.group, m.email].filter(Boolean).join(" · "))}${m.joined ? "" : " · chưa đăng nhập"}</small>${flagHtml(studentFlags(m, [a], map, med))}</td>
       <td class="work">${work}</td>
-      <td class="sug">${g && s.status === "submitted" ? `<div class="line">${canAuto ? sugInput(a, s, m, g) : resBadge(a.grading === "rating" ? g.rating : null, g.total, "soft")}${canAuto ? `<button type="button" class="btn sm" data-act="auto" data-sid="${s.id}">✓ Chấm</button>` : ""}</div>${g.warn && g.warn.length ? `<span class="pill look">Cần xem kỹ: ${esc(g.warn.join(", "))}</span>` : g.ai ? `<span class="pill aiok">Hai AI khớp nhau</span>` : ""}<small>${esc(whyTxt(a, s, g))}</small>${g.ai ? `${g.comment ? `<small>Nhận xét: ${esc(g.comment)}</small>` : ""}<details><summary>Vì sao?</summary>${g.ai.map(x => `<p><b>${esc(x.name)}:</b> ${esc(x.reason)}</p>`).join("")}${canAuto ? `<button type="button" class="btn ghost sm" data-act="aione" data-sid="${s.id}">Cho AI chấm lại</button>` : ""}</details>` : ""}` : `<span class="muted">${st === "none" ? "—" : "chờ em nộp"}</span>`}</td>
-      <td class="mine">${s ? `<div class="line">${hasGrade(s) ? resBadge(s.rating, s.total) : ""}<button type="button" class="btn ghost sm" data-act="edit" data-sid="${s.id}" aria-expanded="${!!editing}">${hasGrade(s) ? "Sửa" : "Chấm tay"}</button></div>${hasGrade(s) ? `<small>${resubmitted(s) ? "chấm trước khi em nộp lại" : s.auto ? "theo điểm đề xuất" : "chấm tay"}${esc(gradeTip(a, s))}${s.comment ? " · có nhận xét" : ""}</small>` : ""}` : `<span class="muted">—</span>`}</td>
+      <td class="sug">${g && s.status === "submitted" ? `<div class="line">${canAuto ? sugInput(a, s, m, g) : resBadge(a.grading === "rating" ? g.rating : null, g.total, "soft")}${canAuto ? `<button type="button" class="btn sm" data-act="auto" data-sid="${s.id}">✓ Chốt</button>` : ""}</div>${AIQ.sid === s.id ? `<span class="pill airun">${SPIN}AI đang chấm…</span>` : AIQ.left.has(s.id) ? `<span class="pill">Chờ AI chấm</span>` : ""}${g.warn && g.warn.length ? `<span class="pill look">Cần xem kỹ: ${esc(g.warn.join(", "))}</span>` : g.ai ? `<span class="pill aiok">Hai AI khớp nhau</span>` : ""}<small>${esc(whyTxt(a, s, g))}</small>${g.ai ? `${g.comment ? `<small>Nhận xét: ${esc(g.comment)}</small>` : ""}<details><summary>Vì sao?</summary>${g.ai.map(x => `<p><b>${esc(x.name)}:</b> ${esc(x.reason)}</p>`).join("")}${canAuto ? `<button type="button" class="btn ghost sm" data-act="aione" data-sid="${s.id}">Cho AI chấm lại</button>` : ""}</details>` : ""}` : `<span class="muted">${st === "none" ? "—" : "chờ em nộp"}</span>`}</td>
+      <td class="mine">${s ? `<div class="line">${hasGrade(s) ? resBadge(s.rating, s.total) : ""}<button type="button" class="btn ghost sm" data-act="edit" data-sid="${s.id}" aria-expanded="${!!editing}">${appeal(s) ? "Phúc khảo" : hasGrade(s) ? "Sửa" : "Chấm tay"}</button></div>${hasGrade(s) ? `<small>${resubmitted(s) ? "chấm trước khi em nộp lại" : s.auto ? "theo điểm đề xuất" : "chấm tay"}${esc(gradeTip(a, s))}${s.comment ? " · có nhận xét" : ""}</small>${chgHtml(s)}` : ""}` : `<span class="muted">—</span>`}</td>
       <td class="give">${hasGrade(s) ? s.returned_at ? `<span class="pill ret">✓ Đã trả ${clock(s.returned_at)}</span>` : `<button type="button" class="btn sm" data-act="ret" data-sid="${s.id}">Trả bài</button>` : `<span class="muted">—</span>`}</td>`]);
     if (editing) rows.push(["edit" + s.id, "editrow", editForm(a, s, m, g)]);
   }
@@ -366,6 +372,11 @@ function renderGrading(el, a){
     if (foc === x.dataset.draft && document.activeElement !== x) x.focus({ preventScroll: true });
   }
 }
+const nameOf = sid => { const s = PG.d.subs.find(x => x.id === sid), m = s && PG.d.members.find(x => x.email === s.email); return m ? m.name || m.email : ""; };
+// Bài đã trả (em không nộp lại sau đó) mà sửa điểm = phúc khảo: phải ghi lý do, lưu điểm cũ → điểm mới
+const appeal = s => hasGrade(s) && !!s.returned_at && !resubmitted(s);
+const chgTxt = c => `${c.or ? RATE[c.or] : vn(c.ot)} → ${c.nr ? RATE[c.nr] : vn(c.nt)}`;
+const chgHtml = s => { const h = s.changes || []; return h.length ? `<details class="chg"><summary>Đã điều chỉnh ${esc(chgTxt(h[h.length - 1]))}</summary>${h.map(c => `<p><b>${esc(chgTxt(c))}</b> · ${esc(clock(c.at))}${c.by ? " · " + esc(c.by) : ""}<br>Lý do: ${esc(c.why)}</p>`).join("")}</details>` : ""; };
 function markDraft(x){
   const box = x.closest(".gedit"), ch = x.value !== x.dataset.def; box.classList.toggle("changed", ch);
   if (x.tagName === "SELECT") for (const k in RATE) box.classList.toggle("rt-" + k, k === x.value); else box.classList.toggle("rt-C", Number(x.value.replace(",", ".")) < 5);
@@ -379,9 +390,10 @@ function editForm(a, s, m, g){
   const f = onlyTotal(a, s) ? `<label>Điểm (0–10)<input name="total" type="text" inputmode="decimal" maxlength="5" required value="${vn(s.total)}"></label>` : a.grading === "questions" ? (a.q_max || []).map((mx, i) => `<label>Câu ${i + 1} (0–${vn(mx)})<select name="q${i}">${opts(+mx, 0.25, (cur.scores.q || [])[i] ?? 0)}</select></label>`).join("")
     : a.grading === "score" ? [["task", "Hoàn thành nhiệm vụ", 4], ["optim", "Tối ưu đường đi, thời gian", 3], ["code", "Chất lượng code", 3]].map(([k, t, mx]) => `<label>${t} (0–${mx})<select name="${k}">${opts(mx, 0.5, cur.scores[k] ?? 0)}</select></label>`).join("")
     : `<div class="rates" role="radiogroup" aria-label="Xếp loại">${Object.entries(RATE).map(([k, v]) => `<label class="rt-${k}"><input type="radio" name="rating" value="${k}"${k === cur.rating ? " checked" : ""}>${v}</label>`).join("")}</div>`;
-  return PG.edit.html = `<td colspan="6"><form class="gform" data-sid="${s.id}" data-aid="${a.id}"><b>Chấm tay: ${esc(m.name || m.email)}</b><div class="gf">${f}${a.grading === "rating" || onlyTotal(a, s) ? "" : `<b class="gtotal"></b>`}</div>
+  return PG.edit.html = `<td colspan="6"><form class="gform" data-sid="${s.id}" data-aid="${a.id}"><b>${appeal(s) ? `Phúc khảo: ${esc(m.name || m.email)} <span class="muted">· điểm đang có ${s.rating ? RATE[s.rating] : vn(s.total) + "/10"}</span>` : `Chấm tay: ${esc(m.name || m.email)}`}</b><div class="gf">${f}${a.grading === "rating" || onlyTotal(a, s) ? "" : `<b class="gtotal"></b>`}</div>
+    ${appeal(s) ? `<label class="why">Lý do điều chỉnh điểm (bắt buộc, chỉ giáo viên thấy)<textarea name="reason" rows="2" maxlength="1000" required placeholder="Ví dụ: Em phúc khảo Câu 2, chấm sót phần vòng lặp"></textarea></label>` : ""}
     <textarea name="comment" rows="2" maxlength="4000" placeholder="Nhận xét cho em (tuỳ chọn)">${esc(s.comment || !hasGrade(s) && g.comment || "")}</textarea>
-    <div class="actions"><a class="muted" href="/?review=${s.id}" target="_blank" rel="noopener">Xem code của em ↗</a><span class="grow"></span><button type="button" class="btn ghost" data-act="cancel">Huỷ</button><button class="btn" name="go" value="save">Lưu điểm</button><button class="btn primary" name="go" value="ret">Lưu và trả bài</button></div></form></td>`;
+    <div class="actions"><a class="muted" href="/?review=${s.id}" target="_blank" rel="noopener">Xem code của em ↗</a><span class="grow"></span><button type="button" class="btn ghost" data-act="cancel">Huỷ</button>${appeal(s) ? `<button class="btn primary" name="go" value="save">Lưu điểm phúc khảo</button>` : `<button class="btn" name="go" value="save">Chốt điểm</button><button class="btn primary" name="go" value="ret">Chốt và trả bài</button>`}</div></form></td>`;
 }
 const formScores = f => { const v = k => +f.elements[k].value; return f.elements.q0 ? { q: [...f.querySelectorAll("select[name^=q]")].map(x => +x.value) } : f.elements.task ? { task: v("task"), optim: v("optim"), code: v("code") } : null; };
 function formTotal(f){ const t = f && f.querySelector(".gtotal"), s = t && formScores(f); if (s) t.textContent = vn((s.q || Object.values(s)).reduce((x, y) => x + y, 0)) + "/10"; }
@@ -405,6 +417,7 @@ $("#progressTable").addEventListener("click", async e => {
   const act = b.dataset.act, sid = +b.dataset.sid, a = PG.d.assignments.find(x => String(x.id) === PG.one), s = PG.d.subs.find(x => x.id === sid);
   if (act === "cancel"){ PG.edit = null; return renderProgress(); }
   if (act === "edit"){ PG.edit = PG.edit && PG.edit.sid === sid ? null : { sid }; renderProgress(); const f = $("#progressTable .gform"); if (f){ formTotal(f); (f.querySelector("input:checked") || f.querySelector("select,input")).focus({ preventScroll: true }); f.scrollIntoView({ block: "nearest" }); } return; }
+  if (act === "aiclose"){ AIQ.done = null; return renderProgress(); }
   if (act === "aistop"){ AIQ.stop = true; return aiSay("đang dừng"); }
   if (act === "aiall") return aiRun(a, aiTodo(a));
   if (act === "aione") return aiRun(a, [s], true);
@@ -417,7 +430,7 @@ $("#progressTable").addEventListener("click", async e => {
     else if (act === "ret"){ await post("return", { submission: sid }); toast("Đã trả bài"); }
     else if (act === "autoall"){
       const items = PG.d.subs.filter(x => x.assignment_id === a.id && gradeState(x) === "wait" && !hasGrade(x) && okAuto(a, x) && PG.d.members.some(m => m.email === x.email)).map(x => gradeBody(a, x)); if (items.includes(null)) throw new Error(BAD_SCORE);
-      const j = await post("grade_auto", { assignment: a.id, items }); toast(`Đã chấm ${j.graded} bài. Kiểm tra lại rồi bấm Trả tất cả.`);
+      const j = await post("grade_auto", { assignment: a.id, items }); toast(`Đã chốt điểm ${j.graded} bài. Kiểm tra lại rồi bấm Trả tất cả.`);
     }
     else if (act === "retall"){ const j = await post("return", { assignment: a.id }); toast(`Đã trả bài cho ${j.returned} học sinh`); }
     await pgNow();
@@ -432,7 +445,7 @@ $("#aiForm").addEventListener("submit", async e => {
 });
 $("#progressTable").addEventListener("submit", async e => {
   const f = e.target.closest(".gform"); if (!f) return; e.preventDefault();
-  const ret = e.submitter && e.submitter.value === "ret", sc = formScores(f), body = { submission: +f.dataset.sid, comment: f.elements.comment.value, return: ret };
+  const ret = e.submitter && e.submitter.value === "ret", sc = formScores(f), body = { submission: +f.dataset.sid, comment: f.elements.comment.value, return: ret }; if (f.elements.reason) body.reason = f.elements.reason.value.trim();
   if (f.elements.total){ const n = Number(f.elements.total.value.trim().replace(",", ".")); if (!(n >= 0 && n <= 10)) return toast(BAD_SCORE); body.total = n; }
   else if (sc) body.scores = sc; else body.rating = f.elements.rating.value;
   f.querySelectorAll("button").forEach(x => x.disabled = true);
@@ -443,9 +456,9 @@ $("#pgCsv").onclick = () => {
   const d = PG.d; if (!d) return;
   const as = d.assignments.filter(a => !PG.week || (a.week_label || "—") === PG.week), map = new Map(d.subs.map(s => [subKey(s.assignment_id, s.email), s]));
   const q = v => `"${String(v === null || v === undefined ? "" : v).replace(/"/g, '""')}"`;
-  const head = ["STT", "Nhóm", "Họ tên", "Email", ...as.flatMap(a => { const n = a.title || lessonTitle(a.lesson_id); return [n + " · trạng thái", n + " · lần chạy", n + " · phút", n + " · ô code đã chạy", n + " · đạt tiêu chí", n + " · kết quả", ...(a.grading === "questions" ? (a.q_max || []).map((_, i) => n + " · câu " + (i + 1)) : [])]; })];
+  const head = ["STT", "Nhóm", "Họ tên", "Email", ...as.flatMap(a => { const n = a.title || lessonTitle(a.lesson_id); return [n + " · trạng thái", n + " · lần chạy", n + " · phút", n + " · ô code đã chạy", n + " · đạt tiêu chí", n + " · kết quả", n + " · điều chỉnh (phúc khảo)", ...(a.grading === "questions" ? (a.q_max || []).map((_, i) => n + " · câu " + (i + 1)) : [])]; })];
   const lines = d.members.map((m, i) => [i + 1, m.group, m.name, m.email, ...as.flatMap(a => { const s = map.get(subKey(a.id, m.email));
-    return s ? [s.status === "submitted" ? "Đã nộp" : "Đang làm", s.runs_count, Math.round(s.active_seconds/60), s.cells_total ? s.cells_ok + "/" + s.cells_total : "", s.completed ? "Có" : "Không", gradeTxt(s), ...(a.grading === "questions" ? (a.q_max || []).map((_, i) => (qDetail(a, s) || [])[i] ?? "") : [])] : ["Chưa mở", 0, 0, "", "Không", "", ...(a.grading === "questions" ? (a.q_max || []).map(() => "") : [])]; })]);
+    return s ? [s.status === "submitted" ? "Đã nộp" : "Đang làm", s.runs_count, Math.round(s.active_seconds/60), s.cells_total ? s.cells_ok + "/" + s.cells_total : "", s.completed ? "Có" : "Không", gradeTxt(s), (s.changes || []).map(c => `${chgTxt(c)}: ${c.why}`).join(" | "), ...(a.grading === "questions" ? (a.q_max || []).map((_, i) => (qDetail(a, s) || [])[i] ?? "") : [])] : ["Chưa mở", 0, 0, "", "Không", "", "", ...(a.grading === "questions" ? (a.q_max || []).map(() => "") : [])]; })]);
   const csv = "﻿" + [head, ...lines].map(r => r.map(q).join(",")).join("\r\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   a.download = `tien-do-${TC.cls.name.replace(/[^\p{L}\p{N}]+/gu, "-")}${PG.week ? "-" + PG.week.replace(/\s+/g, "-") : ""}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);

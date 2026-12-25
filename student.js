@@ -310,6 +310,7 @@ function renderReview(){
       : `<label>${esc(t("rvRating"))} <select data-k="rating">${["T", "K", "D", "C"].map(r => `<option value="${r}"${r === curR ? " selected" : ""}>${esc(t("rate" + r))}</option>`).join("")}</select><small>${esc(t("rvSug"))} ${esc(t("rate" + sugR))}</small></label>`) + `</div>`
     + `<textarea id="rvComment" rows="2" placeholder="${attr(t("rvCommentPh"))}">${esc(g ? g.comment : ag.comment || "")}</textarea>`
     + (ag.ai ? `<details class="runs"><summary>AI · ${ag.ai.map(x => esc(x.name + " " + numTxt(x.total))).join(" · ")}</summary><ul>${ag.ai.map(x => `<li><b>${esc(x.name)}:</b> ${esc(x.reason)}</li>`).join("")}</ul></details>` : "")
+    + (g && g.returned_at ? `<textarea id="rvReason" rows="1" maxlength="1000" placeholder="${attr(t("rvReasonPh"))}" aria-label="${attr(t("rvReasonPh"))}"></textarea>` : "")
     + `<label class="vf"><input type="checkbox" id="rvVerified"${s.robot_verified ? " checked" : ""}> ${esc(t("rvVerified"))}</label>`
     + `<span class="grow"></span><span class="saved" id="rvMsg">${g && !s.grading.startsWith("rating") && !(g.scores && (g.scores.q || g.scores.task !== undefined)) ? `<b>${esc(numTxt(g.total))}/10</b> · ` : ""}${g ? esc(t("rvGraded").replace("{t}", fmtWhen(g.graded_at))) + " · " + esc(g.returned_at ? t("rvReturned").replace("{t}", fmtWhen(g.returned_at)) : t("rvNotReturned")) : ""}</span>`
     + `<button class="go" id="rvSave">${esc(t("rvSave"))}</button><button id="rvReturn"${g ? "" : " disabled"}>${esc(t("rvReturn"))}</button>`
@@ -321,6 +322,7 @@ function renderReview(){
   el.querySelectorAll("select").forEach(x => x.onchange = total); total();
   $("#rvSave").onclick = async () => {
     const comment = $("#rvComment").value, body = qs ? { submission: s.id, scores: { q: qv() }, comment } : score ? { submission: s.id, scores: { task: +v("task"), optim: +v("optim"), code: +v("code") }, comment } : { submission: s.id, rating: v("rating"), comment };
+    if ($("#rvReason")) body.reason = $("#rvReason").value.trim();
     try { const j = await api("/api/class?a=grade", { method: "POST", body: JSON.stringify(body) });
       RV.d.grade = { scores: body.scores || {}, total: j.total, rating: j.rating, comment, graded_at: new Date().toISOString(), returned_at: RV.d.grade ? RV.d.grade.returned_at : null };
       toast(j.rating ? t("rvSavedR").replace("{r}", t("rate" + j.rating)) : t("rvSaved").replace("{n}", j.total)); renderReview(); }

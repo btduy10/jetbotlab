@@ -168,5 +168,15 @@ module.exports = [
   // AI chấm thử (_ai.js): { by: [{ k, name, sc, reason, comment, inject }], cut, miss, more }; xoá khi bài làm đổi. ai_guide: tiêu chí / đáp án cho AI, học sinh không thấy
   `ALTER TABLE submissions ADD COLUMN IF NOT EXISTS ai JSONB`,
   `ALTER TABLE submissions ADD COLUMN IF NOT EXISTS ai_at TIMESTAMPTZ`,
-  `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS ai_guide TEXT NOT NULL DEFAULT ''`
+  `ALTER TABLE assignments ADD COLUMN IF NOT EXISTS ai_guide TEXT NOT NULL DEFAULT ''`,
+  // phúc khảo: mỗi lần đổi điểm của bài đã trả là một dòng (điểm cũ, điểm mới, lý do, ai sửa); học sinh không thấy bảng này
+  `CREATE TABLE IF NOT EXISTS grade_changes (
+    id BIGSERIAL PRIMARY KEY,
+    submission_id BIGINT NOT NULL REFERENCES submissions(id) ON DELETE CASCADE,
+    old_total NUMERIC(5,2), old_rating TEXT, old_scores JSONB,
+    new_total NUMERIC(5,2), new_rating TEXT, new_scores JSONB,
+    reason TEXT NOT NULL DEFAULT '',
+    changed_by BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+  `CREATE INDEX IF NOT EXISTS grade_changes_sub ON grade_changes(submission_id)`
 ];

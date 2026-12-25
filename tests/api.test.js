@@ -248,6 +248,15 @@ test("sửa thẳng điểm tổng: chỉ lưu tổng (0–10, bước 0,25), b�
   assert.equal((await gv.post(C + "grade_auto", { assignment: a, items: [{ submission: sid, total: 7.3, auto: false }] })).body.graded, 1);
   const s = await sub(); assert.deepEqual([s.total, s.scores, s.auto], [7.25, {}, false]);
   await gv.post(C + "return", { submission: sid }); const m = (await hs.get(C + "my")).body.assignments.find(x => x.id === a); assert.equal(m.total, 7.25);
+  // phúc khảo: bài đã trả mà đổi điểm thì phải có lý do; lưu điểm cũ → mới; học sinh thấy điểm mới, không thấy lý do
+  const pk = (o, who = gv) => who.post(C + "grade", { submission: sid, ...o });
+  assert.match((await pk({ total: 8 })).body.error, /lý do/); assert.equal((await sub()).total, 7.25);
+  assert.equal((await pk({ total: 7.25, comment: "Chỉ sửa nhận xét" })).status, 200); assert.equal((await sub()).changes, null);
+  assert.equal((await pk({ total: 8, reason: "x" }, gv2)).status, 403);
+  assert.equal((await pk({ total: 8, reason: "Chấm sót câu 2" })).status, 200); assert.equal((await pk({ scores: { q: [4, 5] }, reason: "Xem lại câu 1" })).status, 200);
+  assert.deepEqual((await sub()).changes.map(c => [c.ot, c.nt, c.why]), [[7.25, 8, "Chấm sót câu 2"], [8, 9, "Xem lại câu 1"]]);
+  const my = (await hs.get(C + "my")).body, mj = my.assignments.find(x => x.id === a); assert.deepEqual([mj.total, !!mj.returned_at], [9, true]); assert.doesNotMatch(JSON.stringify([my, (await hs.get(C + "sub&assignment=" + a)).body]), /Chấm sót|changes/);
+  await hs.post(C + "submit", { assignment: a, notebook: [["code", "2"]] }); assert.equal((await pk({ total: 5 })).status, 200); assert.match((await sub()).changes[2].why, /nộp lại/);
 });
 
 test("AI chấm: bài rất dài được cắt gọn cho vừa hạn mức và báo lại", () => {

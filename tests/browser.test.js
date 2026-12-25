@@ -652,19 +652,29 @@ test("AI chấm trong tab Tiến độ: chấm lần lượt, hai AI lệch thì
   await page.click('#clsTabs [data-sub="progress"]'); await page.waitForSelector("#progressTable table.prog"); await page.selectOption("#pgOne", String(aid));
   const row = k => `#progressTable tr[data-key="bai${k}@test.local"]`;
   await page.click("[data-act=guide]"); await page.fill("#aiGuide", "Câu 1 cần vòng lặp"); await page.click("#aiForm [value=save]"); await page.waitForFunction(() => !document.querySelector("#aiDlg").open && /Tiêu chí cho AI ✓/.test(document.querySelector("[data-act=guide]").textContent));
-  assert.match(await page.textContent("[data-act=aiall]"), /AI chấm \(2\)/); await page.click("[data-act=aiall]");
+  assert.match(await page.textContent("[data-act=aiall]"), /AI chấm \(2\)/); let slow = true; const fake = S.MOCK.groq; S.MOCK.groq = b => /bai = 2/.test(b.messages[1].content) && slow ? { status: 429, headers: { "retry-after": "2" } } : fake(b);
+  await page.click("[data-act=aiall]"); await page.waitForSelector(row(2) + " .pill.airun .spin");   // em 1 xong: điểm vào ô ngay; em 2 đang chấm: có vòng xoay
+  assert.match(await page.textContent(".aibar"), /AI đang chấm 2\/2/); assert.equal(await page.inputValue(row(1) + " input[data-draft]"), "8"); assert.ok(await page.isDisabled("[data-act=autoall]"));
+  if (process.env.AI_SHOT) await page.screenshot({ path: process.env.AI_SHOT.replace(".png", "3.png") }); slow = false;
+  await page.waitForSelector(".aibar.ok"); assert.match(await page.textContent(".aibar"), /AI đã chấm xong 2 bài/); assert.equal(await page.locator(".spin").count(), 0);
   await page.waitForSelector(row(1) + " .pill.aiok"); await page.waitForSelector(row(2) + " .pill.look"); await page.waitForSelector("[data-act=aiall]");
   assert.match(await page.textContent(row(1) + " .sug"), /\/10[\s\S]*GPT-OSS 8 · Qwen 8[\s\S]*Em làm tốt[\s\S]*<b>lý do<\/b>/); assert.match(await page.textContent(row(2) + " .sug"), /hai AI chấm lệch nhau/);
   if (process.env.AI_SHOT){ await page.click(row(1) + " .sug summary"); await page.screenshot({ path: process.env.AI_SHOT }); }
   const inp = k => row(k) + " input[data-draft]"; assert.equal(await page.inputValue(inp(1)), "8");
   // sửa thẳng điểm em 2: bảng tự cập nhật không làm mất số đang gõ; gõ sai thì báo; Enter là chấm
   await page.fill(inp(2), "7,5"); assert.match(await page.textContent("[data-act=autoall]"), /\(1\)/); await page.waitForTimeout(1500); await page.evaluate(() => renderProgress());
-  assert.equal(await page.inputValue(inp(2)), "7,5"); assert.match(await page.textContent("[data-act=autoall]"), /Chấm tất cả \(2\)/);
+  assert.equal(await page.inputValue(inp(2)), "7,5"); assert.match(await page.textContent("[data-act=autoall]"), /Chốt tất cả \(2\)/);
   await page.fill(inp(2), "12"); await page.press(inp(2), "Enter"); await page.waitForTimeout(300); assert.ok(await page.$(row(2) + ".s-wait"));
   await page.fill(inp(2), "7,5"); if (process.env.AI_SHOT) await page.screenshot({ path: process.env.AI_SHOT.replace(".png", "2.png") }); await page.press(inp(2), "Enter"); await page.waitForSelector(row(2) + ".s-graded"); assert.match(await page.textContent(row(2) + " .mine"), /7,5\/10[\s\S]*chấm tay/);
   await page.click(row(2) + " [data-act=edit]"); assert.equal(await page.inputValue(".gform input[name=total]"), "7,5"); assert.equal(await page.inputValue(".gform textarea"), "Em làm tốt, cần thêm chú thích"); await page.click(".gform [data-act=cancel]");
   await page.click("[data-act=autoall]"); await page.waitForSelector(row(1) + ".s-graded"); 
   await gv.post(C + "return", { assignment: aid }); const m = (await hs[0].get(C + "my")).body.assignments[0]; assert.deepEqual([m.total, m.comment], [8, "Em làm tốt, cần thêm chú thích"]);
+  // phúc khảo bài đã trả: bắt buộc lý do, lưu điểm cũ → mới, học sinh thấy điểm mới
+  await page.waitForSelector(row(1) + ".s-returned"); await page.click(row(1) + " [data-act=edit]"); assert.match(await page.textContent(".gform"), /Phúc khảo: [\s\S]*đang có 8\/10/);
+  await page.selectOption(".gform select[name=q1]", "5"); await page.click(".gform [value=save]"); assert.ok(await page.$(".gform"), "thiếu lý do thì chưa lưu");
+  await page.fill(".gform [name=reason]", "Chấm sót vòng lặp"); if (process.env.AI_SHOT) await page.screenshot({ path: process.env.AI_SHOT.replace(".png", "4.png") });
+  await page.click(".gform [value=save]"); await page.waitForSelector(row(1) + " details.chg"); assert.match(await page.textContent(row(1) + " .mine"), /9\/10[\s\S]*8 → 9[\s\S]*Lý do: Chấm sót vòng lặp/);
+  assert.equal((await hs[0].get(C + "my")).body.assignments[0].total, 9);
   S.MOCK.groq = null;
 });
 test("trang Giáo viên gọn: đầu lớp một dòng + menu, danh sách trước form, không báo lỗi khi vừa mở form, Tiết học chỉ hiện nút đúng lúc", async () => {

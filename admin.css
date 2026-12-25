@@ -274,6 +274,24 @@ label:has(> code) > textarea,label:has(> code) > input{display:block;margin-top:
 .tbl.prog.one td.work{min-width:200px}
 .tbl.prog.one td.sug{min-width:200px;max-width:270px}
 .tbl.prog.one td.sug small{white-space:normal}
+.spin{display:inline-block;flex:none;width:14px;height:14px;box-sizing:border-box;border:2px solid color-mix(in srgb, var(--accent) 30%, transparent);border-top-color:var(--accent-ink);border-radius:50%;animation:aispin .8s linear infinite}
+@keyframes aispin{to{transform:rotate(1turn)}}
+.aibar{display:flex;align-items:center;gap:14px;margin:0 0 10px;padding:12px 16px;border:1px solid color-mix(in srgb, var(--accent) 45%, var(--line));border-radius:14px;background:var(--accent-soft)}
+.aibar>div{flex:1;min-width:0}
+.aibar .spin{width:26px;height:26px;border-width:3px}
+.aibar progress{display:block;width:100%;height:8px;margin-top:8px;appearance:none;border:0;border-radius:99px;overflow:hidden;background:color-mix(in srgb, var(--accent) 22%, var(--panel))}
+.aibar progress::-webkit-progress-bar{background:transparent}
+.aibar progress::-webkit-progress-value{background:var(--accent);transition:width .3s ease-out}
+.aibar progress::-moz-progress-bar{background:var(--accent)}
+.aibar>b{flex:1}
+.aibar.ok{border-color:color-mix(in srgb, var(--ok) 45%, var(--line));background:color-mix(in srgb, var(--ok) 10%, var(--panel));color:var(--ok)}
+.aibar.part{border-color:color-mix(in srgb, var(--hl) 60%, var(--line));background:var(--hl-soft);color:var(--hl-ink)}
+.pill.airun{display:inline-flex;align-items:center;gap:7px;background:var(--accent-soft);color:var(--accent-ink)}
+.tbl.prog.one details.chg{margin-top:6px;font-size:13.5px}
+.tbl.prog.one details.chg summary{cursor:pointer;color:var(--hl-ink);font-weight:600}
+.tbl.prog.one details.chg p{margin:6px 0;line-height:1.45}
+.gform .why textarea{width:100%;box-sizing:border-box}
+@media (prefers-reduced-motion:reduce){ .spin{animation-duration:2.4s} }
 .tbl.prog .gedit{box-sizing:border-box;min-height:32px;cursor:text;gap:0;border:1.5px solid color-mix(in srgb, currentColor 45%, transparent);background:var(--panel);padding:3px 10px}
 .tbl.prog select.gedit{cursor:pointer;font-size:15px;font-weight:700;border-radius:10px;color:var(--info)}
 .tbl.prog select.gedit.rt-T{color:var(--ok)}
