@@ -812,6 +812,6 @@ b,strong,h1,h2,h3,h4,th{font-weight:700}
 }
 @media (min-width:1201px){ .top{flex-wrap:nowrap} }
 @media (min-width:901px) and (max-width:1600px){ .brand small{display:none} .userbox .uname{max-width:110px} }
-@media (min-width:901px) and (max-width:1420px){ .userbox .uname{display:none} }
+@media (min-width:901px) and (max-width:1500px){ .userbox .uname{display:none} }
 /* màn hình vừa: luôn hai hàng ở cả hai ngôn ngữ */
 @media (min-width:901px) and (max-width:1200px){ .topctl{flex:1 0 100%} }

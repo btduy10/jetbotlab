@@ -984,7 +984,9 @@ test("ảnh, đổi tên, xoá thư mục trong bảng Tệp còn đúng sau khi
 test("thanh đầu trang học: tiếng Việt và tiếng Anh cùng số hàng, không tràn, nhãn Lớp đổi theo ngôn ngữ", async () => {
   const p = await newPage(); await p.goto(S.base + "/"); await p.waitForFunction(() => typeof KHO !== "undefined" && KHO.ns !== null && document.querySelector("#langSeg"));
   await p.evaluate(() => { ACC.me = { role: "teacher", name: "Duy Bui Thanh", email: "a@test.local" }; AS.classes = [{ id: 1, name: "10X2" }]; renderUserBox(); const b = document.querySelector("#lessonName"); b.hidden = false; b.textContent = "Thử thách 1 · Khúc cua phải"; });
-  for (const w of [1917, 1600, 1536, 1421, 1366, 1280, 1100, 950]){
+  // Verdana: phông rộng như trên máy Linux, để máy Windows cũng bắt được lỗi thiếu chỗ
+  for (const font of ["", "Verdana, \"DejaVu Sans\", sans-serif"]) for (const w of [1917, 1600, 1536, 1501, 1500, 1421, 1366, 1280, 1201, 1100, 950]){
+    await p.evaluate(f => document.documentElement.style.setProperty("--f-ui", f), font);
     await p.setViewportSize({ width: w, height: 760 }); const m = {};
     for (const L of ["vi", "en"]){
       await p.click(`#langSeg [data-lang=${L}]`);
